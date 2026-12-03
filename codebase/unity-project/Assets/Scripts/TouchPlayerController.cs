@@ -403,6 +403,8 @@ namespace HKGrid.Streaming
             {
                 // 跳過齒輪按鈕區域的觸控(讓 OnGUI 按鈕接收)
                 if (IsTouchOnGearButton(t.position)) continue;
+                // v2.7.0: 跳過射擊按鈕區域的觸控(讓 FpsWeapon OnGUI 按鈕接收)
+                if (IsTouchOnFireButton(t.position)) continue;
 
                 bool isLeftSide = t.position.x < halfWidth;
 
@@ -493,6 +495,14 @@ namespace HKGrid.Streaming
             Rect g = HKGrid.Debugging.DebugOverlay.GearButtonRect;
             if (g.width <= 0f) return false;  // 齒輪未初始化
             return g.Contains(touchPos);
+        }
+
+        // v2.7.0: 射擊按鈕觸控排除(FpsWeapon 的右下角射擊按鈕)
+        private static bool IsTouchOnFireButton(Vector2 touchPos)
+        {
+            Rect f = HKGrid.Fps.FpsWeapon.FireButtonRect;
+            if (f.width <= 0f) return false;  // 按鈕未初始化(桌面模式)
+            return f.Contains(touchPos);
         }
 
         private Touch GetTouchByFingerId(int fingerId)

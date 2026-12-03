@@ -9,6 +9,188 @@
 
 格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/)。
 
+## [v2.7.4] - 2026-12-03
+
+### 新增(開火槍聲:程序化生成 + 免版權自訂音效支援 + AudioListener 保險)
+
+**背景**:使用者要求開火時播放「free to use」槍聲。既有 v2.7.0 程序化槍聲過於單薄(純白噪音 + 80Hz),且若場景無 `AudioListener` 則完全無聲。
+
+**變更**(`FpsWeapon.cs`):
+- 新增 `customGunshotClip`(`AudioClip`,選填):指派免版權 `.wav`/`.ogg` 後使用該音效;留空=程序化生成(零授權、無外部資源)。
+- 新增 `gunshotVolume`(`0–1`,預設 `0.9`):槍聲播放音量,iPhone 外放建議 0.85–1.0。
+- `SetupAudio`:優先使用 `customGunshotClip`,否則程序化生成;並確保場景有 `AudioListener`(缺則於攝影機補上,修正無聲問題)。
+- `GenerateGunshotClip` 重寫(更真實的槍聲):
+  - 瞬態爆裂(前 ~3ms 全頻噪音,極快衰減)— 槍口裂聲
+  - 低通噪音主體(單極低通截止 ~800Hz,中速衰減)— 「boom」
+  - 55Hz 低頻撞擊(sine,衰減)— 槍體震動
+  - 峰值正規化至 0.9(避免破音),長度 0.12s → 0.18s
+- `Shoot`:`PlayOneShot` 音量改用 `gunshotVolume`(原硬編 0.5)。
+
+**授權**:程序化生成=零授權(無外部資源,符合專案「無外部資產」原則)。欲使用真實錄音,可從 [Freesound.org](https://freesound.org)(CC0/免版權)下載 `.wav`,匯入 `Assets/Audio/` 後指派至 `customGunshotClip` 欄位。
+
+```mermaid
+flowchart LR
+    FIRE["開火 Shoot()"] --> PLAY["_audio.PlayOneShot(clip, gunshotVolume)"]
+    CLIP["槍聲來源"] -->|customGunshotClip 已指派?| CUSTOM["免版權 .wav/.ogg"]
+    CLIP -->|未指派| PROC["程序化生成(零授權)"]
+    CUSTOM --> PLAY
+    PROC --> PLAY
+    PLAY --> LISTENER["AudioListener(確保存在)"]
+    LISTENER --> OUT["iPhone 揚聲器/耳機"]
+```
+
+## [v2.7.3] - 2026-12-03
+
+### 還原(移除第三人稱視角,恢復第一人稱 FPS;保留射擊功能與效果)
+
+**背景**:v2.7.2 新增第三人稱視角(攝影機偏移至玩家身體後方/上方 + 程序化人形預留位置)。使用者評估後決定回退第三人稱,恢復第一人稱 FPS 視角,並保留 v2.7.0/v2.7.1 的射擊能力與效果。
+
+**保留(v2.7.0 / v2.7.1,不受影響)**:
+- 雙手持槍視模(槍身/槍管/握把/彈匣/準星/雙手,程序化幾何,Viewmodel 圖層專用攝影機)
+- 命中掃描(300m raycast)、彈道線(LineRenderer)、槍口閃光(PointLight + Quad)、命中火花(物件池)、準星(OnGUI,命中變色 + 命中標記 X)、程序化槍聲
+- `ChunkStreamBootstrapper.Awake` 自動掛載 `FpsWeapon`、`TouchPlayerController` 射擊按鈕觸控排除
+
+**移除(`FpsWeapon.cs`)**:
+- 欄位:`thirdPerson`、`avatarOffset`、`avatarHeight`、`avatarRadius`、`customAvatarModel`
+- 內部狀態:`_avatar`、`_viewmodelVisible`
+- 方法:`CreateAvatar()`、`UpdateAvatar()`、`SetViewmodelVisible()`、`CreateLimb()`、`CreateLeg()`、`MakeAvatarPart()`
+- `Awake`:移除第三人稱初始化區塊,恢復原始完成日誌
+- `Update`:移除 `thirdPerson` 分支,恢復只呼叫 `UpdateViewmodelBob()`
+- `Shoot`:彈道線起點改回槍口世界位置(非攝影機);槍口閃光面板恢復恆啟用
+- 槍口閃光燈改回掛於槍口 `_muzzleTip`(非主攝影機),第一人稱視模恆作用
+- `UpdateMuzzleFlash`:移除 `_muzzleQuad` null 檢查(視模恆存在)
+
+**結果**:攝影機 = 玩家眼睛(第一人稱),`CharacterController` 膠囊仍在攝影機(未改動 `TouchPlayerController` 移動/碰撞/地面跟隨邏輯)。視模(槍+手)恆顯示於螢幕右下。
+
+## [v2.7.2] - 2026-12-03
+
+### 新增(第三人稱視角:攝影機偏移至玩家身體後方/上方 + 程序化人形預留位置)
+
+**背景**:使用者要求「攝影機在玩家上方 0.5m、後方 1.5m」以看見角色模型。Unity 無內建人形網格(僅 Cube/Sphere/Capsule/Cylinder/Plane/Quad 基本幾何),故以程序化基本幾何建立人形預留位置(無外部資源,與 FpsWeapon 視模同風格),供 Mixamo 模型日後替換。
+
+**變更**(`FpsWeapon.cs`):
+- 新增 `thirdPerson` 切換(預設 `true`):啟用時隱藏第一人稱視模(槍+手),改顯示玩家身體。
+- 新增 `avatarOffset`(`0, -0.5, 1.5`):玩家身體在攝影機前方 1.5m、下方 0.5m → 攝影機 = 身體上方 0.5m + 後方 1.5m。
+- 新增 `customAvatarModel` 欄位:指派 Mixamo FBX 實例後取代程序化人形。留空=程序化人形(7.5 頭身)。
+- `CreateAvatar()`:建立程序化人形(頭/軀幹/雙臂/雙腿,Unlit/Color 材質,世界圖層,主攝影機可見,無 Collider)。
+- `UpdateAvatar()`:每幀跟隨攝影機位置 + yaw(僅水平面向,pitch 不影響身體 → 直立不傾斜)。
+- `SetViewmodelVisible(bool)`:第三/第一人稱切換時顯示/隱藏視模(槍+手+視模攝影機)。
+- 槍口閃光燈改掛主攝影機(非視模),第三人稱視模隱藏時燈仍可照亮世界。
+- 第三人稱時彈道線起點 = 攝影機位置(第一人稱 = 槍口)。
+
+**限制**:移動/碰撞/地面跟隨仍在攝影機(= 玩家),身體為純視覺(無 Collider)。身體可能穿牆(碰撞在攝影機,身體在前方 1.5m)。Mixamo 模型載入後可改善。
+
+**程序化人形 vs 膠囊**:人形有四肢,可看見面向/行走方向(膠囊無方向感)。日後可加行走擺臂/踏腿動畫(旋轉四肢 Transform)。
+
+```mermaid
+flowchart LR
+    CAM["主攝影機(移動/碰撞/地面跟隨)"] -->|"+1.5m 前方 +0.5m 下方"| AVATAR["玩家身體(程序化人形 / Mixamo 模型)"]
+    CAM -->|後方 1.5m 上方 0.5m| AVATAR
+    AVATAR -->|僅 yaw,直立不傾斜| AVATAR
+```
+
+## [v2.7.1] - 2026-12-03
+
+### 修正(FpsWeapon 未運作:準星不顯示 + 左鍵射擊無效)
+
+**問題**:v2.7.0 編譯成功但執行時準星(aim icon)不顯示、滑鼠左鍵點擊無射擊效果。
+
+**根因**:`FpsWeapon` 元件未掛載至場景。`SetupScene.Build()` 雖掛載它,但既有 `Main.unity` 儲存於 v2.6.7(早於 FpsWeapon),未重建場景 → 無元件 → 無 `Awake`/`Update`/`OnGUI` → 準星與射擊皆無作用。
+
+**修正**:
+- `ChunkStreamBootstrapper.Awake` 自動補掛 `FpsWeapon`(`GetComponent` → 若 null 則 `AddComponent`)。Bootstrapper 一定在場景中(早期版本已掛),於此補掛確保不依賴 SetupScene 重建。
+- 新增 `Debug.Log` 診斷:`Awake` 記錄 `isMobile`/`hasCamera`/`mousePresent`;`Shoot` 記錄命中目標名稱 + 距離。
+
+**其他修正**:
+- 視模旋轉 `viewmodelRotation` 由 `(0, 92, 0)` 改為 `(0, 0, 0)`。原值 92° 使槍口指向右側(+X)而非前方(+Z),與攝影機視角不一致。
+- 準星加大(arm 14→18px、thickness 2→3px)+ 中心黑底圓點(任何背景下可見)。
+
+## [v2.7.0] - 2026-12-02
+
+### 修正(FpsWeapon 編譯錯誤 CS0234 + 防禦性 out 參數)
+
+**問題**:`TouchPlayerController.cs(503,22): error CS0234: The type or namespace name 'Fps' does not exist in the namespace 'HKGrid'`。
+
+**根因**:`FpsWeapon.cs.meta` 的 GUID 格式非標準(`Fps7v0...==`,52 字元),Unity 拒絕匯入 → `FpsWeapon.cs` 未進入編譯 → `HKGrid.Fps` 命名空間不存在 → `TouchPlayerController` 參考時 CS0234。
+
+**修正**:
+- `.meta` GUID 改為標準 32-hex 格式(`7a3b88804ef94bad961ac658c028334c`)。
+- `FpsWeapon.cs` 的 `Physics.Raycast(ray, out RaycastHit hit, range)` 改為預先宣告 `RaycastHit hit;`(C# 7 inline out var → 傳統寫法),與既有程式碼庫一致(既有僅用 `RaycastNonAlloc`)。
+
+### 變更(應用改名:「香港 FPS 小遊戲」→「港版 FPS」)
+
+**背景**:使用者要求改名為「港版 FPS」。
+
+**變更位置**(僅改 CJK 顯示名稱,PRODUCT_NAME 維持 ASCII `HK_FPS`):
+- `codebase/app.config.json` `appName`:「香港 FPS 小遊戲」→「港版 FPS」(AltStore/SideStore 饋流顯示名稱)。
+- `codebase/scripts/export_xcode_project.ps1` `$displayName`:同上(寫入 `Info.plist` 的 `CFBundleDisplayName`)。
+- `codebase/scripts/build_unity_ipa.sh` `IOS_DISPLAY_NAME` 預設值:同上(寫入 `manifest.json` 的 `appName`)。
+- `codebase/unity-project/Assets/Editor/BuildIOS.cs` 註釋:更新顯示名稱引用。
+- `README.md` mermaid 圖:IPA 檔名 `香港FPS小遊戲-X.X.X.ipa` → `港版FPS-X.X.X.ipa`。
+
+**不變**:
+- `ProjectSettings.asset` `productName: HK_FPS`(ASCII 建置產品名,xcodebuild 產生乾淨檔名用)。
+- `generate_apps_json.sh` 自動從 `app.config.json` + `manifest.json` 讀取 `appName`,無需手動修改。
+- 過往 CHANGELOG 條目中的舊名保留(歷史記錄)。
+
+### 新增(FPS 武器系統:雙手持槍視模 + 射擊 + 準星)
+
+**背景**:v2.6.7 為攝影測量飛行瀏覽器(移動 + 視角 + 跳躍,無武器)。使用者要求「真正實作 FPS」:玩家有手拿槍、槍可射槍、槍可射擊、槍有準星瞄準。
+
+**新增功能**:
+
+1. **雙手持槍視模**(`FpsWeapon.cs`):
+   - 程序化基本幾何建立槍械(機匣 + 槍管 + 握把 + 彈匣 + 前後準星)+ 雙手(膚色),無需外部模型資產。
+   - 獨立視模攝影機(主攝影機子物件):`ClearFlags=Depth`、`nearClip=0.01`、僅渲染 Viewmodel 圖層(layer 8)。主攝影機剔除該圖層 → 槍械永遠在最上層,不穿入建物/地形。
+   - 行走搖晃(bob)+ 閒置呼吸(sway),以 `CharacterController.velocity` 推估移動量驅動。
+
+2. **射擊**(命中掃描 hitscan):
+   - `Physics.Raycast` 從攝影機中心向前(準星方向),最大射程 300m。
+   - 槍口閃光:`PointLight`(照亮世界幾何,2 幀)+ billboard quad(視模圖層,隨機縮放)。
+   - 彈道線:`LineRenderer` 從槍口世界位置至命中點,0.05 秒淡出。
+   - 命中火花:quad 物件池(重用,避免 GC),0.25 秒淡出,貼合命中表面法線。
+   - 程序化槍聲:白噪音 + 80Hz 低頻 + 指數衰減,0.12 秲 `AudioClip`(無需音效檔)。
+   - 射擊間隔 0.1s(600 RPM),按住自動連發。
+   - 桌面:滑鼠左鍵;行動:右下角「射擊」按鈕(OnGUI,觸控可點)。
+
+3. **準星**(OnGUI):
+   - 螢幕中央十字準星(4 臂 + 中心點),綠色(預設)→ 紅色(瞄準有效目標時)。
+   - 每幀 Raycast 偵測準星是否命中目標,動態變色。
+   - 命中標記:命中時短暫顯示紅色 X(0.15 秒)。
+
+**輸入整合**:
+- `TouchPlayerController.HandleTouchInput`:排除射擊按鈕區域(`IsTouchOnFireButton`),與右側視角搖桿互不干擾(同齒輪按鈕模式)。
+- 桌面:左鍵射擊 + WASD 移動 + 右鍵拖曳視角 + SPACE 跳躍,全部並存。
+
+**SetupScene 整合**:
+- 自動掛載 `FpsWeapon` 至攝影機(與 `TouchPlayerController`、`DebugOverlay` 同 GameObject)。
+- 註冊 layer 8 名稱 = "Viewmodel"(`TagManager.asset`,供 Editor 顯示;執行時以 index 運作)。
+
+```mermaid
+flowchart TD
+    subgraph Main["主攝影機(FPS 玩家)"]
+        MC["Main Camera<br/>cullingMask = 全部 − Viewmodel<br/>渲染世界分塊"]
+    end
+    subgraph VM["視模攝影機(子物件)"]
+        VMC["ViewmodelCamera<br/>cullingMask = 僅 Viewmodel<br/>nearClip=0.01, ClearFlags=Depth"]
+        VMC --> WR["WeaponRoot<br/>槍+手(程序化幾何)"]
+        WR --> BODY["機匣/槍管/握把/彈匣/準星"]
+        WR --> HANDS["雙手(膚色)"]
+        WR --> MUZ["槍口 Tip<br/>閃光燈 + 閃光面板"]
+    end
+    MC --> VMC
+    MC -.射擊 Raycast.-> WORLD["世界分塊<br/>(命中掃描)"]
+    MUZ -.彈道線.-> WORLD
+    WORLD --> IMPACT["命中火花(物件池)"]
+```
+
+**檔案變更**:
+- 新增 `Assets/Scripts/FpsWeapon.cs`(+ `.meta`)— 武器系統主程式。
+- 修改 `Assets/Editor/SetupScene.cs` — 掛載 FpsWeapon + 註冊 layer 8。
+- 修改 `Assets/Scripts/TouchPlayerController.cs` — 排除射擊按鈕觸控區域。
+
+**材質策略**:全部使用 `Unlit/Color` 內建著色器(永遠可用,不受 iOS shader stripping 影響,不需 BuildIOS Always Included Shaders)。槍械各零件以不同純色區分(深灰機匣、更深灰槍管、深棕握把、近黑彈匣、黑色準星、膚色雙手、亮黃槍口閃光、黃色彈道線、橙色命中火花)。
+
 ## [v2.6.7] - 2026-11-27
 
 ### 變更(五圖幅 LOD 升級 l18→l19hybrid + 修正 spawn 藍屏根因)

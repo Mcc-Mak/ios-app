@@ -131,6 +131,19 @@ namespace HKGrid.Editor
             dbg.show = false;
             EditorUtility.SetDirty(dbg);
 
+            // 6d. v2.7.0: 掛上 FpsWeapon(雙手持槍視模 + 射擊 + 準星)
+            var fps = cam.GetComponent<HKGrid.Fps.FpsWeapon>();
+            if (fps == null)
+            {
+                fps = cam.gameObject.AddComponent<HKGrid.Fps.FpsWeapon>();
+                Debug.Log("[SetupScene] 掛上 FpsWeapon(雙手持槍視模 + 射擊 + 準星)");
+            }
+            EditorUtility.SetDirty(fps);
+
+            // 6d-2. v2.7.0: 註冊 Viewmodel 圖層名稱(layer 8)——供 Editor 顯示名稱;
+            //       執行時 FpsWeapon 以 layer index 8 運作,不依賴名稱。
+            EnsureLayerName(8, "Viewmodel");
+
             // 6c. 強制更新 Config 值(確保舊資產也套用新參數)。
             // ⚠ 此處為建置權威來源——.asset 磁碟編輯會被此處覆寫。
             // v2.6.3: groundFillEnabled 改為 false(真實網格碰撞器取代 GroundFill)。
@@ -208,6 +221,25 @@ namespace HKGrid.Editor
 
             AssetDatabase.SaveAssets();
             Debug.Log("[SetupScene] 完成");
+        }
+
+        /// <summary>v2.7.0: 確保指定 layer index 有名稱(TagManager.asset)。</summary>
+        private static void EnsureLayerName(int layerIndex, string name)
+        {
+            var tagManager = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/TagManager.asset");
+            if (tagManager == null || tagManager.Length == 0) return;
+            var so = new SerializedObject(tagManager[0]);
+            // layers 陣列:User Layer 0 = index 8,User Layer 7 = index 15
+            // SerializedProperty "layers" 是 32 元素陣列,index = layerIndex
+            var layersProp = so.FindProperty("layers");
+            if (layersProp == null || layerIndex < 0 || layerIndex >= layersProp.arraySize) return;
+            var existing = layersProp.GetArrayElementAtIndex(layerIndex);
+            if (existing.stringValue != name)
+            {
+                existing.stringValue = name;
+                so.ApplyModifiedProperties();
+                Debug.Log($"[SetupScene] 註冊圖層: layer {layerIndex} = '{name}'");
+            }
         }
     }
 }

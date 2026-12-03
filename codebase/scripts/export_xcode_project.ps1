@@ -226,9 +226,9 @@ Write-Output "   匯出目錄大小:$([math]::Round($exportSize / 1MB, 1)) MB"
 
 # ─── v2.6.2: 寫入 CFBundleDisplayName 至 Info.plist ──────────
 # PRODUCT_NAME 為 ASCII「HK_FPS」(供 xcodebuild 產生乾淨的 .app/.ipa 檔名),
-# 但家畫面顯示名稱需為「香港 FPS 小遊戲」。Unity 產生的 Info.plist 中
+# 但家畫面顯示名稱需為「港版 FPS」。Unity 產生的 Info.plist 中
 # CFBundleDisplayName 預設 = productName(= HK_FPS),於此改寫為 CJK 顯示名稱。
-$displayName = "香港 FPS 小遊戲"
+$displayName = "港版 FPS"
 $infoPlists = Get-ChildItem $XcodeExportDir -Filter "Info.plist" -Recurse -ErrorAction SilentlyContinue
 if ($infoPlists) {
     foreach ($iplist in $infoPlists) {

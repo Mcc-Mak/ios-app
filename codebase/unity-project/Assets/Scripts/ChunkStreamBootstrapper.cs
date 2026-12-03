@@ -81,6 +81,16 @@ namespace HKGrid.Streaming
             // v2.2.15: 取得 DebugOverlay(若有)用於 iOS 螢幕診斷
             _dbg = GetComponent<HKGrid.Debugging.DebugOverlay>();
 
+            // v2.7.0: 自動掛載 FpsWeapon(雙手持槍視模 + 射擊 + 準星)。
+            // 不依賴 SetupScene.Build() 重建場景——既有 Main.unity 可能無此元件。
+            // Bootstrapper 一定在場景中(由 SetupScene 早期版本掛載),於此補掛。
+            var fps = GetComponent<HKGrid.Fps.FpsWeapon>();
+            if (fps == null)
+            {
+                fps = gameObject.AddComponent<HKGrid.Fps.FpsWeapon>();
+                Debug.Log("[Bootstrapper] 自動掛載 FpsWeapon(場景未預掛,執行時補上)");
+            }
+
             // 建立全域 defer agent(TimeBudgetPerFrameDeferAgent)給所有 GltfImport 共用
             var deferGo = new GameObject("glTFast-DeferAgent");
             deferGo.transform.SetParent(transform);
