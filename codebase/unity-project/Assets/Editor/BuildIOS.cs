@@ -137,13 +137,17 @@ public static class BuildIOS
         // glTFast 6.0 內建著色器清單(BuiltInMaterialGenerator 所引用)
         // v2.2.17: 新增 Standard(ChunkStreamBootstrapper 地面填補材質使用,否則
         // Shader.Find("Standard") 回傳 null → new Material(null) → ArgumentNullException)
+        // v2.7.6: 新增 Unlit/Color(FpsWeapon 視模/槍口閃光/彈道線/命中火花材質使用;
+        //   若被 stripping 移除,Shader.Find 回傳 null → new Material(null) 擲回 →
+        //   FpsWeapon.Awake 中斷 → 整個 FPS 系統失效。FpsWeapon 亦有防禦性回退。)
         string[] shaderNames = {
             "glTF/PbrMetallicRoughness",
             "glTF/PbrSpecularGlossiness",
             "glTF/Unlit",
             "glTF/Points",
             "glTF/Point",
-            "Standard"
+            "Standard",
+            "Unlit/Color"
         };
 
         var graphicsSettings = UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.Object>("ProjectSettings/GraphicsSettings.asset");

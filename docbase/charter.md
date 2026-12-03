@@ -58,4 +58,4 @@ flowchart LR
 
 ## 時間表
 
-專案狀態：**零成本 iOS CI/CD pipeline 與 HKGrid 體素 App 均已完整建置並運作**（Tuanjie 2022.3.61t15 + C# + glTFast,見 `./adr.md` ADR-009 / ADR-011;專案位於 `../codebase/unity-project/`）。App 已在 iPhone 上驗證——攝影測量分塊串流（l19hybrid 100 塊,5 圖幅無縫）+ FPS 武器系統（v2.7.0–v2.7.4,第一人稱視模 + 命中掃描射擊 + 準星 + 程序化槍聲）。發行由 `workflow_dispatch` 觸發;目前版本見 `../CHANGELOG.md`,最新版本為 `v2.7.4`。
+專案狀態：**零成本 iOS CI/CD pipeline 與 HKGrid 體素 App 均已完整建置並運作**（Tuanjie 2022.3.61t15 + C# + glTFast,見 `./adr.md` ADR-009 / ADR-011;專案位於 `../codebase/unity-project/`）。App 已在 iPhone 上驗證——攝影測量分塊串流（l19hybrid 100 塊,5 圖幅無縫）+ FPS 武器系統（v2.7.0–v2.7.6,第一人稱視模 + 命中掃描射擊 + 動態準星 + 彈藥 HUD + 搖晃/後座力 + 程序化槍聲;射擊按鈕位於左側移動搖桿上方）。發行由 `workflow_dispatch` 觸發;目前版本見 `../CHANGELOG.md`,最新版本為 `v2.7.6`。

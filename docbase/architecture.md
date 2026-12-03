@@ -61,8 +61,8 @@ flowchart LR
   streamer --> manifest["ChunkManifest<br/>讀 manifest.json"]
   streamer --> gltf["com.unity.cloud.gltfast<br/>GltfImport + InstantiateMainSceneAsync"]
   gltf --> chunks["StreamingAssets/Chunks/*.glb<br/>100 塊(l19hybrid 5 圖幅)"]
-  ctrl["TouchPlayerController<br/>隱藏搖桿 pan/tilt + 右拖 look<br/>+ pinch zoom + 雙擊右鍵跳躍<br/>桌面 WASD/滑鼠/SPACE<br/>射擊按鈕觸控排除"] --> streamer
-  fps["FpsWeapon<br/>程序化槍+手視模 + 命中掃描<br/>+ 準星 + 槍口閃光 + 彈道線<br/>+ 命中火花 + 程序化槍聲<br/>(第一人稱)"] --> boot
+  ctrl["TouchPlayerController<br/>隱藏搖桿 pan/tilt + 右拖 look<br/>+ pinch zoom + 雙擊右鍵跳躍<br/>桌面 WASD/滑鼠/SPACE<br/>左側射擊按鈕觸控排除"] --> streamer
+  fps["FpsWeapon<br/>程序化槍+手視模 + 命中掃描<br/>+ 動態準星 + 彈藥 HUD<br/>+ 搖晃 sway + 後座力 kick<br/>+ 槍口閃光 + 彈道線 + 命中火花<br/>+ 程序化槍聲 + 命中音(第一人稱)"] --> boot
   dbg["DebugOverlay<br/>螢幕診斷"] --> streamer
 ```
 
@@ -72,12 +72,12 @@ flowchart LR
 | 分塊串流核心 | `../codebase/unity-project/Assets/Scripts/ChunkStreamer.cs` | 依攝影機半徑載入/卸載鄰近分塊；`TimeBudgetPerFrameDeferAgent` 限制每幀載入預算；`AddCollidersRecursive` 為每分塊加 `MeshCollider`（真實地面）；HK 座標（EPSG:2326 Z-up）正規化至本地原點並以 −90° X 旋轉轉 Y-up。 |
 | 資料模型 | `../codebase/unity-project/Assets/Scripts/ChunkManifest.cs` | `manifest.json` 資料模型（chunk id、bbox、centroid、檔名、位元組數、三角面數、鄰居）。 |
 | 設定 | `../codebase/unity-project/Assets/Scripts/ChunkStreamConfig.cs` | ScriptableObject 串流設定（載入半徑、預算、`addChunkColliders`、`groundFillEnabled=false` 等）。 |
-| 觸控玩家控制 | `../codebase/unity-project/Assets/Scripts/TouchPlayerController.cs` | 觸控：隱藏搖桿 pan/tilt + 右拖 look + pinch zoom + 雙擊右鍵跳躍；桌面 WASD/滑鼠/SPACE；射擊按鈕觸控排除。`CharacterController` 在攝影機上（攝影機 = 玩家）。 |
-| FPS 武器系統 | `../codebase/unity-project/Assets/Scripts/FpsWeapon.cs` | 第一人稱 FPS：程序化槍+手視模（Viewmodel 圖層 8）、命中掃描（300m raycast）、準星（OnGUI）、槍口閃光（PointLight+Quad）、彈道線（LineRenderer）、命中火花（物件池）、程序化槍聲 + `customGunshotClip` 欄位。v2.7.2 曾加第三人稱,v2.7.3 已還原第一人稱。 |
+| 觸控玩家控制 | `../codebase/unity-project/Assets/Scripts/TouchPlayerController.cs` | 觸控：隱藏搖桿 pan/tilt + 右拖 look + pinch zoom + 雙擊右鍵跳躍；桌面 WASD/滑鼠/SPACE；左側射擊按鈕觸控排除。`CharacterController` 在攝影機上（攝影機 = 玩家）。 |
+| FPS 武器系統 | `../codebase/unity-project/Assets/Scripts/FpsWeapon.cs` | 第一人稱 FPS：程序化槍+手視模（Viewmodel 圖層 8）、命中掃描（300m raycast）、動態準星（射擊/移動張開）+ 命中標記動畫、彈藥 HUD + 自動裝填、視模搖晃 sway + 後座力 kick（視模視覺,不污染瞄準射線）、槍口閃光（PointLight+Quad）、彈道線（LineRenderer）、命中火花（物件池）、程序化槍聲 + 命中音 + `customGunshotClip` 欄位。現代化射擊按鈕位於左側移動搖桿上方。v2.7.2 曾加第三人稱,v2.7.3 已還原第一人稱。 |
 | 診斷覆蓋層 | `../codebase/unity-project/Assets/Scripts/DebugOverlay.cs` | 螢幕上診斷資訊。 |
 | 分塊資料 | `../codebase/unity-project/Assets/StreamingAssets/Chunks/` | `manifest.json` + `.glb` 分塊（建置產物，由 Stage A 產生，gitignored；Xcode 匯出時經 `export_xcode_project.ps1 -ChunksSource` 注入）。現況:l19hybrid 100 塊。 |
 
-> **iOS shader stripping：** `BuildIOS.cs` 的 `EnsureGltfFastShadersIncluded()` 將 glTFast + `Standard` shaders 加入 GraphicsSettings Always Included Shaders（經 `GraphicsSettings.asset` 的 SerializedObject）。`link.xml` 保留 C# 組件但**不**保留 shader 資產，故需顯式納入，否則會出現藍屏錯誤。
+> **iOS shader stripping：** `BuildIOS.cs` 的 `EnsureGltfFastShadersIncluded()` 將 glTFast + `Standard` + `Unlit/Color` shaders 加入 GraphicsSettings Always Included Shaders（經 `GraphicsSettings.asset` 的 SerializedObject）。`link.xml` 保留 C# 組件但**不**保留 shader 資產，故需顯式納入,否則會出現藍屏錯誤或 `FpsWeapon` 材質失效(`Unlit/Color` 供視模/槍口閃光/彈道線/命中火花使用)。
 
 ## 關聯文件
 

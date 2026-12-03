@@ -8,6 +8,7 @@
 //     - 左半屏隱形搖桿 → 移動(觸控起點=搖桿原點,拖曳方向=移動方向)
 //     - 右半屏隱形搖桿 → pan/tilt 視角(類比:推越遠轉越快)
 //     - 右半屏雙擊 → 跳躍(v2.6.2:由左側改為右側;兩次輕擊間隔 < mobileJumpDoubleTapTime)
+//     - 左側射擊按鈕(搖桿上方,v2.7.6)→ 長按連發(由 FpsWeapon.OnGUI 處理,本控制器排除該區域)
 //
 // 地面跟隨:每幀從攝影機上方向下射線,保持攝影機在地面 + eyeHeight 高度。
 // 需要分塊 MeshCollider(ChunkStreamer 載入時加入,見 addChunkColliders 設定)。
@@ -403,7 +404,8 @@ namespace HKGrid.Streaming
             {
                 // 跳過齒輪按鈕區域的觸控(讓 OnGUI 按鈕接收)
                 if (IsTouchOnGearButton(t.position)) continue;
-                // v2.7.0: 跳過射擊按鈕區域的觸控(讓 FpsWeapon OnGUI 按鈕接收)
+                // v2.7.0: 跳過射擊按鈕區域的觸控(讓 FpsWeapon OnGUI 按鈕接收)。
+                // v2.7.6: 射擊按鈕移至左側(移動搖桿上方),仍在左半屏,故須排除以免誤判為移動。
                 if (IsTouchOnFireButton(t.position)) continue;
 
                 bool isLeftSide = t.position.x < halfWidth;
@@ -497,7 +499,7 @@ namespace HKGrid.Streaming
             return g.Contains(touchPos);
         }
 
-        // v2.7.0: 射擊按鈕觸控排除(FpsWeapon 的右下角射擊按鈕)
+        // v2.7.0: 射擊按鈕觸控排除(FpsWeapon 的射擊按鈕;v2.7.6 起位於左側搖桿上方)
         private static bool IsTouchOnFireButton(Vector2 touchPos)
         {
             Rect f = HKGrid.Fps.FpsWeapon.FireButtonRect;

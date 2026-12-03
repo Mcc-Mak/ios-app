@@ -9,6 +9,36 @@
 
 格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/)。
 
+## [v2.7.6] - 2026-12-03
+
+### 修正(IPA 缺失射擊功能 + 射擊按鈕遷移)+ 新增(FPS 現代化 UI/UX)
+
+**背景**:使用者回報 v2.7.4 IPA 與 Unity 不一致——射擊功能(視模/手、音效、射擊圖示、效果)於 Unity 中存在但 IPA 完全缺失;並要求將射擊按鈕由右下角遷移至左側移動搖桿上方(長按連發)。同時要求 FPS 系統現代化 UI/UX。
+
+**根因(IPA 缺失 FPS)**:`xcode-export-v2.7.4` Release 上傳的 Xcode 專案 tarball 為**過期版本**——匯出時間早於 commit `8d1d056`(FpsWeapon.cs + 自動掛載引入點),故編譯後的二進位完全不含 `FpsWeapon` 型別,整個 FPS 系統(視模/音效/準星/效果)消失。標籤雖指向正確 commit,但上傳的 tarball 早於該 commit。修正=從當前程式碼(含 FpsWeapon + 自動掛載 + `SetupScene.Build()` 整合)重新匯出 Xcode 專案。
+
+**次要保險(著色器防護)**:`FpsWeapon` 所有視模材質使用 `Unlit/Color` 著色器,但 `BuildIOS.cs` 僅將 glTFast + `Standard` 加入 Always Included Shaders——`Unlit/Color` 可能被 stripping 移除,使 `new Material(null)` 擲回。已將 `Unlit/Color` 加入 Always Included 清單,並於 `FpsWeapon.CreateMaterials` 加入防禦性回退(`Shader.Find` null → `UI/Default`/`Sprites/Default`/`InternalErrorShader`)。
+
+#### 修正
+- **`FpsWeapon.cs`**:射擊按鈕由右下角遷移至左側移動搖桿上方(新欄位 `fireButtonOnLeft=true` 預設 + `fireButtonVerticalCenter=0.5f` 垂直置中);`ComputeFireButtonRect()` 計算左側/垂直置中矩形,`FireButtonRect` 改於 `Awake` 計算(讓 `TouchPlayerController.IsTouchOnFireButton` 從第一幀起生效)。
+- **`TouchPlayerController.cs`**:更新註解反映左側射擊按鈕;`IsTouchOnFireButton` 觸控排除邏輯不變(仍讀 `FpsWeapon.FireButtonRect`)。
+- **`BuildIOS.cs`**:`EnsureGltfFastShadersIncluded()` 的 `shaderNames` 新增 `Unlit/Color`(v2.7.6 註解說明 FpsWeapon 材質保護)。
+
+#### 新增(FPS 現代化 UI/UX)
+- **現代化射擊按鈕**:程序化徑向漸層圓紋理(中心→邊緣色彩混色 + 柔化邊緣)+ 程序化槍械剪影圖示(槍管/機匣/握把/扳機護圈)+ 按下縮放動畫(lerp 至 0.9×)+ 按下發光環。
+- **動態準星**:4 臂準星間隙隨射擊(每發 +6px)與移動速度張開,靜止時收縮回 `crosshairGap`;箝制於 `crosshairGap`~`crosshairMaxGap`;命中目標時變色保留。
+- **命中標記動畫 + 命中音**:命中時 X 標記以 1.5× pop 縮放回 1× 並淡出(0.25s);程序化命中提示音(1200Hz + 1800Hz 雙音「叮」,與槍聲低頻爆裂區分)。
+- **彈藥 HUD + 自動裝填**:右下角 `30 / 30` 粗體讀數,低彈量(< 30%)變紅;彈匣空時自動裝填(1.5s)含動畫進度條 + 「裝填中」標籤;桌面 `R` 鍵手動裝填。
+- **視模搖晃 sway**:視角轉動時視模本地旋轉/位移反向 lag(平滑回正),於 `LateUpdate` 讀取當前幀攝影機旋轉。
+- **後座力 kick(視模視覺)**:每發視模攝影機上傾(3°)+ 視模根後退(-Z)/上抬(+Y)/上仰(6°)+ 水平隨機散布;指數回正。**刻意不**改動主攝影機旋轉(由 `TouchPlayerController` 控制)——瞄準射線不受污染,無腳本順序衝突。
+
+#### 變更(重發行)
+- **移除** v2.7.4 與 xcode-export-v2.7.4 releases + tags(IPA 為過期 tarball 產物)。
+- **重新匯出** xcode-export-v2.7.6(從當前程式碼)→ CI `build:ipa` → `HK_FPS-2.7.6.ipa`。
+- 同步更新所有使用者面向 Markdown(README、AGENTS、docbase/*、codebase/unity-project/README)至 v2.7.6 + 現代化 UI/UX + 左側射擊按鈕。
+
+**結果**:v2.7.6 IPA 含完整 FPS 系統(視模 + 射擊 + 現代化 UI/UX),射擊按鈕位於左側移動搖桿上方(長按連發)。第一人稱視角、`CharacterController` 在攝影機上、l19hybrid 100 分塊資料集皆不變。
+
 ## [v2.7.5] - 2026-12-03
 
 ### 文件(同步至 v2.7.4 實作 + AGENTS.md 繁中化)

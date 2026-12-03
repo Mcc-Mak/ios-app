@@ -1,7 +1,7 @@
 # Stage B/C:Tuanjie 分塊串流器與 iOS 建置
 
 此目錄為 Tuanjie 2022.3.61t15 專案根目錄。C# 腳本與套件清單已就位,並已於本機 Tuanjie
-匯出 Xcode 專案 + CI macOS `xcodebuild` 未簽署封存驗證通過。目前版本 `v2.7.4`。
+匯出 Xcode 專案 + CI macOS `xcodebuild` 未簽署封存驗證通過。目前版本 `v2.7.6`。
 
 ```mermaid
 flowchart TD
@@ -79,13 +79,13 @@ iOS 上 `Application.streamingAssetsPath` 指向封裝內唯讀目錄,`file://` 
 
 ## 已驗證項目
 
-以下 C# API 已於 v2.7.4 本機 Tuanjie 匯出 + CI `xcodebuild` 封存驗證通過:
+以下 C# API 已於 v2.7.6 本機 Tuanjie 匯出 + CI `xcodebuild` 封存驗證通過:
 
 1. **`GltfImport`** — `GltfImport` + `InstantiateMainSceneAsync` + `Dispose()` 流程正常。
 2. **`TimeBudgetPerFrameDeferAgent`** — 影格預算載入運作中。
 3. **`ImportSettings`** — 欄位名稱對照 6.0 API 無誤。
 4. **`JsonUtility` 與 manifest.json** — `long` 型別(totalBytes)反序列化正常。
-5. **`FpsWeapon.cs`** — 程序化視模 + 命中掃描 + 準星 + 槍聲 + `AudioListener` 確保皆於 v2.7.4 編譯通過。
+5. **`FpsWeapon.cs`** — 程序化視模 + 命中掃描 + 動態準星 + 命中標記動畫 + 彈藥 HUD + 自動裝填 + 搖晃 sway + 後座力 kick + 槍聲 + 命中音 + `AudioListener` 確保皆於 v2.7.6 編譯通過。
 6. **IL2CPP + shader stripping** — `BuildIOS.cs` 的 `EnsureGltfFastShadersIncluded()` 已驗證防藍屏。
 
 如遇 API 升級(如 glTFast 7.0),對照 [glTFast API 文件](https://docs.unity3d.com/Packages/com.unity.cloud.gltfast@6.0/api/index.html)調整簽名。

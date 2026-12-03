@@ -50,7 +50,7 @@ sequenceDiagram
       "version": "2.7.4",
       "versionDate": "2026-11-25T08:00:00Z",
       "versionDescription": "...",
-      "downloadURL": "https://github.com/Mcc-Mak/ios-app/releases/download/v2.7.4/HK_FPS-2.7.4.ipa",
+      "downloadURL": "https://github.com/Mcc-Mak/ios-app/releases/download/v2.7.6/HK_FPS-2.7.6.ipa",
       "size": 28400000,
       "iconURL": ""
     }

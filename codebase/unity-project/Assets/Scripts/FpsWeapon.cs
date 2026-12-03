@@ -1,16 +1,22 @@
-// FpsWeapon.cs — v2.7.0: FPS 武器系統(雙手+槍械視模 + 射擊 + 準星)
+// FpsWeapon.cs — v2.7.6: FPS 武器系統 + 現代化 UI/UX
 //
 // 功能:
 //   1. 雙手持槍視模(程序化基本幾何,掛於攝影機;獨立圖層 + 獨立攝影機,不穿模)
 //   2. 射擊(命中掃描 Raycast + 槍口閃光 + 彈道線 + 命中火花 + 程序槍聲)
-//   3. 準星(螢幕中央十字準星,命中目標時變色;命中標記)
+//   3. 現代化準星(動態張開:射擊/移動時張開,靜止時收縮;命中標記動畫)
+//   4. 彈藥系統(彈匣 + 自動裝填 + 裝填進度 HUD)
+//   5. 視模動態(行走 bob + 視角搖晃 sway + 後座力 kick)
+//   6. 現代化射擊按擊按鈕(徑向漸層 + 槍圖示 + 按下縮放動畫 + 發光環)
 //
 // 輸入:
-//   桌面(Editor/Standalone):滑鼠左鍵射擊
-//   行動(iPhone):右下角射擊按鈕(OnGUI,觸控可點;與右側視角搖桿互不干擾)
+//   桌面(Editor/Standalone):滑鼠左鍵射擊(長按連發);R 鍵手動裝填
+//   行動(iPhone):左側射擊按鈕(OnGUI,位於左側移動搖桿上方;長按連發。
+//                觸控區域由 TouchPlayerController.IsTouchOnFireButton 排除移動搖桿)
 //
 // 架構:
-//   - 主攝影機(FPS 玩家)剔除 Viewmodel 圖層(8),僅渲染世界。
+//   - 主攝影機(FPS 玩家)剔除 Viewmodel 圖層(8),僅渲染世界。TouchPlayerController
+//     每幀以 Euler(_pitch,_yaw,0) 覆寫其旋轉 → 本腳本「不」改動主攝影機旋轉,
+//     後座力為「視模視覺後座」(視模攝影機傾斜 + 視模根位移/旋轉),瞄準射線不受污染。
 //   - 視模攝影機(主攝影機子物件)僅渲染 Viewmodel 圖層,Clear Flags=Depth,
 //     nearClip=0.01 → 槍械永遠在最上層,不穿入建物/地形。
 //   - 視模(槍+手)皆在 Viewmodel 圖層,無 Collider(不影響地面射線/射擊射線)。
@@ -23,7 +29,7 @@ using UnityEngine;
 namespace HKGrid.Fps
 {
     /// <summary>
-    /// FPS 武器:雙手持槍視模 + 射擊 + 準星。掛於攝影機。
+    /// FPS 武器:雙手持槍視模 + 射擊 + 現代化 UI/UX。掛於攝影機。
     /// 與 TouchPlayerController 共存(同 GameObject),不影響移動/視角/地面跟隨。
     /// </summary>
     [RequireComponent(typeof(Camera))]
@@ -45,6 +51,16 @@ namespace HKGrid.Fps
         [Tooltip("命中火花持續時間(秒)")]
         public float impactDuration = 0.25f;
 
+        // ── 彈藥系統(v2.7.6)──
+        [Header("彈藥(v2.7.6)")]
+        [Tooltip("彈匣容量")]
+        public int magazineSize = 30;
+        [Tooltip("裝填時間(秒)")]
+        public float reloadTime = 1.5f;
+        [Tooltip("低彈量警示門檻(占彈匣容量比例,低於則 HUD 變紅)")]
+        [Range(0f, 0.5f)]
+        public float lowAmmoThreshold = 0.3f;
+
         // ── 視模設定 ──
         [Header("視模(槍+手)")]
         [Tooltip("視模位置(相對攝影機。右下前方=FPS 標準姿勢)")]
@@ -58,29 +74,83 @@ namespace HKGrid.Fps
         [Tooltip("閒置呼吸幅度(m)")]
         public float idleSwayAmplitude = 0.004f;
 
-        // ── 準星設定 ──
-        [Header("準星")]
+        // ── 視角搖晃 sway(v2.7.6)──
+        [Header("視角搖晃 sway(v2.7.6)")]
+        [Tooltip("轉動視角時視模旋轉搖晃強度(度/度)")]
+        public float swayRotAmount = 0.8f;
+        [Tooltip("轉動視角時視模位移搖晃強度(m/度)")]
+        public float swayPosAmount = 0.0012f;
+        [Tooltip("搖晃回正平滑度(越大越快回正)")]
+        public float swaySmooth = 10f;
+
+        // ── 後座力 recoil(v2.7.6,視模視覺後座)──
+        [Header("後座力 recoil(v2.7.6)")]
+        [Tooltip("每發視模攝影機上傾(度)")]
+        public float recoilCamKick = 3f;
+        [Tooltip("每發視模根後退(m,本地 -Z)")]
+        public float recoilVmKickBack = 0.04f;
+        [Tooltip("每發視模根上抬(m,本地 +Y)")]
+        public float recoilVmKickUp = 0.03f;
+        [Tooltip("每發視模根上仰(度)")]
+        public float recoilVmKickPitch = 6f;
+        [Tooltip("後座力回正速度(越大越快)")]
+        public float recoilRecoverSpeed = 10f;
+        [Tooltip("水平後座力隨機散布(度)")]
+        public float recoilYawJitter = 0.6f;
+
+        // ── 準星設定(動態)──
+        [Header("準星(動態)")]
         public float crosshairSize = 18f;       // 單臂長度(像素)
-        public float crosshairGap = 5f;         // 中心間隙(像素)
+        public float crosshairGap = 5f;         // 中心基準間隙(像素)
+        public float crosshairMaxGap = 28f;     // 張開最大間隙(像素)
         public float crosshairThickness = 3f;   // 線寬(像素)
         public Color crosshairColor = new Color(0.8f, 1f, 0.8f, 0.95f);
         public Color crosshairHitColor = new Color(1f, 0.35f, 0.35f, 0.98f);
+        [Tooltip("每發射擊準星張開量(像素)")]
+        public float crosshairBloomPerShot = 6f;
+        [Tooltip("移動時準星張開量(像素/(m/s))")]
+        public float crosshairBloomPerSpeed = 0.5f;
+        [Tooltip("準星張開回正速度")]
+        public float crosshairBloomRecover = 12f;
 
-        // ── 射擊按鈕(行動)──
-        [Header("射擊按鈕(行動)")]
-        public float fireButtonSize = 90f;
-        public float fireButtonMargin = 20f;
+        // ── 命中標記(v2.7.6 動畫)──
+        [Header("命中標記(v2.7.6)")]
+        public float hitMarkerDuration = 0.25f;
+        public float hitMarkerPopScale = 1.5f;
+        public Color hitMarkerColor = new Color(1f, 0.85f, 0.3f, 1f);
+
+        // ── 射擊按鈕(行動,現代化)──
+        [Header("射擊按鈕(行動,v2.7.6)")]
+        public float fireButtonSize = 110f;
+        public float fireButtonMargin = 24f;
+        [Tooltip("射擊按鈕水平位置:True=左側(移動搖桿上方),False=右下角(舊位置)")]
+        public bool fireButtonOnLeft = true;
+        [Tooltip("射擊按鈕垂直中心(0=底,1=頂)。0.5=垂直置中(左搖桿上方)")]
+        [Range(0.1f, 0.9f)]
+        public float fireButtonVerticalCenter = 0.5f;
+        [Tooltip("按下時縮放比例(0.9=縮小 10%)")]
+        [Range(0.7f, 1f)]
+        public float fireButtonPressScale = 0.9f;
+        [Tooltip("按下縮放平滑度")]
+        public float fireButtonScaleSmooth = 18f;
+        public Color fireButtonColor = new Color(0.18f, 0.22f, 0.28f, 0.85f);
+        public Color fireButtonEdgeColor = new Color(0.45f, 0.55f, 0.65f, 0.9f);
+        public Color fireButtonPressedColor = new Color(1f, 0.45f, 0.25f, 0.9f);
+        public Color fireButtonGlowColor = new Color(1f, 0.5f, 0.3f, 0.35f);
 
         /// <summary>射擊按鈕螢幕矩形(供 TouchPlayerController 排除該區域觸控)。</summary>
         public static Rect FireButtonRect = Rect.zero;
 
         // ── 音效 ──
-        [Header("音效(v2.7.4)")]
+        [Header("音效")]
         [Tooltip("槍聲音效(選填)。指派免版權 .wav/.ogg 後使用該音效;留空=程序化生成(零授權、無外部資源)")]
         public AudioClip customGunshotClip;
         [Tooltip("槍聲播放音量(0–1)。iPhone 外放建議 0.85–1.0")]
         [Range(0f, 1f)]
         public float gunshotVolume = 0.9f;
+        [Tooltip("命中提示音量(0–1)")]
+        [Range(0f, 1f)]
+        public float hitSoundVolume = 0.5f;
 
         // ── 內部狀態 ──
         private Camera _mainCam;
@@ -103,22 +173,46 @@ namespace HKGrid.Fps
         private readonly List<Transform> _impacts = new List<Transform>();
         private readonly List<float> _impactHideTimes = new List<float>();
 
-        // 準星命中偵測
+        // 準星命中偵測 + 動態張開
         private bool _crosshairOnTarget;
+        private float _crosshairBloom;    // 當前額外張開量(像素)
+        private float _crosshairGapCurrent;
 
-        // 命中標記(短暫顯示 X)
-        private float _hitMarkerUntil;
+        // 命中標記(動畫)
+        private float _hitMarkerStart = -Mathf.Infinity;
+
+        // 彈藥
+        private int _currentAmmo;
+        private bool _isReloading;
+        private float _reloadEndTime;
+
+        // 視模動態
+        private Vector3 _weaponBaseLocalPos;
+        private Quaternion _weaponBaseLocalRot;
+        private float _bobPhase;
+        private Vector3 _bobOffset;
+        private Quaternion _swayRot = Quaternion.identity;
+        private Vector3 _swayPos;
+        private Vector3 _prevCamEuler;
+
+        // 後座力(視模視覺)
+        private float _recoilCamTilt;          // 視模攝影機上傾(度,正值=上)
+        private float _recoilVmPitch;          // 視模根上仰(度)
+        private Vector3 _recoilVmPos;          // 視模根位移(本地)
+        private float _recoilYaw;              // 視模攝影機水平偏(度)
+
+        // 射擊按鈕視覺
+        private float _fireButtonScale = 1f;
+        private Texture2D _fireButtonTex;
+        private Texture2D _fireButtonGlowTex;
 
         // 音效
         private AudioSource _audio;
         private AudioClip _gunshotClip;
+        private AudioClip _hitClip;
 
         // 材質快取(程序化建立,不需外部資源)
         private Material _matBody, _matBarrel, _matGrip, _matMag, _matSight, _matHand, _matMuzzle, _matTracer, _matImpact;
-
-        // 行走搖晃(由 TouchPlayerController 輸入驅動;無直接引用,用移動速度推估)
-        private Vector3 _weaponBaseLocalPos;
-        private float _bobPhase;
 
         private void Awake()
         {
@@ -133,8 +227,18 @@ namespace HKGrid.Fps
             BuildViewmodel();
             SetupAudio();
             CreateTracer();
+            BuildFireButtonTextures();
 
-            Debug.Log("[FpsWeapon] 初始化完成:視模攝影機+槍械+準星+射擊 已就緒");
+            // v2.7.6: 提前計算射擊按鈕矩形,讓 TouchPlayerController.IsTouchOnFireButton
+            // 從第一幀起即生效(否則第一幀 FireButtonRect=zero → 觸控被誤判為移動搖桿)。
+            FireButtonRect = ComputeFireButtonRect();
+
+            // 彈藥初始化
+            _currentAmmo = magazineSize;
+            _crosshairGapCurrent = crosshairGap;
+            _prevCamEuler = transform.eulerAngles;
+
+            Debug.Log("[FpsWeapon] v2.7.6 初始化完成:視模 + 現代化準星 + 彈藥 HUD + 後座力 + 搖晃 已就緒");
         }
 
         // ── 視模攝影機 ─────────────────────────────────────────
@@ -158,18 +262,25 @@ namespace HKGrid.Fps
 
             // 主攝影機剔除 Viewmodel 圖層(世界不渲染槍械)
             _mainCam.cullingMask &= ~(1 << VIEWMODEL_LAYER);
-
-            // 槍口閃光燈(場景級,照亮附近世界幾何)
-            // 注意:此燈在 Viewmodel 圖層,不會被主攝影機渲染;但燈的照射範圍影響所有圖層。
-            // 為了讓閃光照亮世界(主攝影機可見),燈的 cullingMask 應包含世界圖層。
         }
 
-        // ── 材質建立(Unlit/Color,無需光照,不受 shader stripping 影響)──
+        // ── 材質建立(Unlit/Color,無需光照)──
 
         private void CreateMaterials()
         {
-            // Unlit/Color 為內建著色器,永遠可用(不需 BuildIOS Always Included Shaders)
+            // Unlit/Color 為內建著色器,理論上永遠可用;BuildIOS.EnsureGltfFastShadersIncluded()
+            // 已將其加入 Always Included Shaders。但防禦性回退:若 shader stripping 仍移除它,
+            // Shader.Find 回傳 null 會使 new Material(null) 擲回 ArgumentNullException →
+            // Awake 中斷 → 整個 FPS 系統(視模/音效/準星)失效。回退至任一可用內建著色器。
             var unlit = Shader.Find("Unlit/Color");
+            if (unlit == null)
+            {
+                unlit = Shader.Find("UI/Default")
+                        ?? Shader.Find("Sprites/Default")
+                        ?? Shader.Find("Hidden/InternalErrorShader");
+                Debug.LogWarning("[FpsWeapon] Unlit/Color 著色器找不到(可能被 stripping 移除)," +
+                                 $"已回退至:{(unlit != null ? unlit.name : "null(無可用著色器)")}");
+            }
 
             _matBody   = NewMat(unlit, new Color(0.22f, 0.22f, 0.24f));  // 深灰
             _matBarrel = NewMat(unlit, new Color(0.16f, 0.16f, 0.18f));  // 更深灰
@@ -200,6 +311,7 @@ namespace HKGrid.Fps
             rootGo.transform.localEulerAngles = viewmodelRotation;
             _weaponRoot = rootGo.transform;
             _weaponBaseLocalPos = viewmodelPosition;
+            _weaponBaseLocalRot = Quaternion.Euler(viewmodelRotation);
 
             // 槍身組(所有零件的父物件)
             var gunGo = new GameObject("Gun");
@@ -253,7 +365,7 @@ namespace HKGrid.Fps
             muzzleGo.transform.localPosition = new Vector3(0f, 0.02f, 0.42f);
             _muzzleTip = muzzleGo.transform;
 
-            // 槍口閃光面板( billboard quad,預設隱藏)
+            // 槍口閃光面板(billboard quad,預設隱藏)
             var flashGo = GameObject.CreatePrimitive(PrimitiveType.Quad);
             flashGo.name = "MuzzleFlash";
             flashGo.transform.SetParent(_muzzleTip, false);
@@ -306,7 +418,7 @@ namespace HKGrid.Fps
                 SetLayerRecursive(c.gameObject, layer);
         }
 
-        // ── 音效(程序化槍聲:瞬態爆裂 + 低通噪音體 + 低頻撞擊)──────
+        // ── 音效(程序化槍聲 + 命中提示音)──────────────────────
 
         private void SetupAudio()
         {
@@ -318,10 +430,9 @@ namespace HKGrid.Fps
             _audio.volume = 1f;
             // 槍聲:優先使用自訂音效(免版權 .wav/.ogg);未指派則程序化生成(零授權、無外部資源)
             _gunshotClip = customGunshotClip != null ? customGunshotClip : GenerateGunshotClip();
-            _audio.clip = _gunshotClip;
+            _hitClip = GenerateHitMarkerClip();
 
-            // v2.7.4: 確保場景有 AudioListener(否則 AudioSource 無聲音輸出)。
-            // 場景若未預掛(SetupScene 未加),於攝影機補上。
+            // 確保場景有 AudioListener(否則 AudioSource 無聲音輸出)。
             if (FindAnyObjectByType<AudioListener>() == null)
             {
                 gameObject.AddComponent<AudioListener>();
@@ -372,6 +483,34 @@ namespace HKGrid.Fps
             return clip;
         }
 
+        /// <summary>
+        /// 程序化生成命中提示音:短促高頻「嘀」(約 1200Hz sine,0.05 秒,快衰減),
+        /// 與槍聲低頻爆裂區分,提供命中回饋。峰值正規化至 0.7。
+        /// </summary>
+        private static AudioClip GenerateHitMarkerClip()
+        {
+            int sampleRate = 44100;
+            float duration = 0.06f;
+            int samples = Mathf.RoundToInt(sampleRate * duration);
+            var clip = AudioClip.Create("HitMarker", samples, 1, sampleRate, false);
+            var data = new float[samples];
+            float peak = 0.0001f;
+            for (int i = 0; i < samples; i++)
+            {
+                float t = (float)i / sampleRate;
+                // 雙音(1200Hz + 1800Hz)快衰減,清脆「叮」
+                float s = (Mathf.Sin(2f * Mathf.PI * 1200f * t) * 0.6f
+                         + Mathf.Sin(2f * Mathf.PI * 1800f * t) * 0.4f)
+                         * Mathf.Exp(-t * 60f);
+                if (Mathf.Abs(s) > peak) peak = Mathf.Abs(s);
+                data[i] = s;
+            }
+            float norm = 0.7f / peak;
+            for (int i = 0; i < samples; i++) data[i] *= norm;
+            clip.SetData(data, 0);
+            return clip;
+        }
+
         // ── 彈道線(LineRenderer,重用)──────────────────────────
 
         private void CreateTracer()
@@ -387,30 +526,94 @@ namespace HKGrid.Fps
             _tracer.enabled = false;
         }
 
-        // ── Update ──────────────────────────────────────────────
+        // ── 射擊按鈕紋理(程序化徑向漸層)──────────────────────
+
+        private void BuildFireButtonTextures()
+        {
+            _fireButtonTex = MakeRadialCircle(128, fireButtonColor, fireButtonEdgeColor, softEdge: true);
+            _fireButtonGlowTex = MakeRadialCircle(128, fireButtonGlowColor, new Color(0, 0, 0, 0), softEdge: true);
+        }
+
+        /// <summary>建立徑向圓形紋理(中心→邊緣漸層,圓外透明)。供 OnGUI 射擊按鈕使用。</summary>
+        private static Texture2D MakeRadialCircle(int size, Color center, Color edge, bool softEdge)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.ARGB32, false);
+            tex.filterMode = FilterMode.Bilinear;
+            float c = size * 0.5f;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x + 0.5f - c) / c;
+                    float dy = (y + 0.5f - c) / c;
+                    float d = Mathf.Sqrt(dx * dx + dy * dy);   // 0 中心,1 邊緣
+                    float a;
+                    if (d > 1f) a = 0f;
+                    else if (softEdge && d > 0.9f) a = Mathf.Clamp01((1f - d) / 0.1f); // 邊緣柔化
+                    else a = 1f;
+                    Color col = Color.Lerp(center, edge, Mathf.Clamp01(d));
+                    col.a *= a;
+                    tex.SetPixel(x, y, col);
+                }
+            }
+            tex.Apply();
+            return tex;
+        }
+
+        // ── Update / LateUpdate ─────────────────────────────────
 
         private void Update()
         {
             HandleInput();
+            UpdateReload();
             UpdateMuzzleFlash();
             UpdateTracer();
             UpdateImpacts();
             UpdateCrosshairTarget();
+            UpdateCrosshairBloom();
             UpdateViewmodelBob();
+            UpdateRecoil();
+        }
+
+        /// <summary>
+        /// LateUpdate:在 TouchPlayerController.Update(設定主攝影機旋轉)之後套用視模動態。
+        /// sway 於此處計算以讀取當前幀的攝影機旋轉(否則可能讀到上一幀的值)。
+        /// 本腳本不修改主攝影機旋轉,僅組合視模根的本地位移/旋轉 + 視模攝影機的後座傾斜。
+        /// </summary>
+        private void LateUpdate()
+        {
+            UpdateSway();
+            ApplyViewmodelTransform();
         }
 
         // ── 輸入 ────────────────────────────────────────────────
 
         private void HandleInput()
         {
-            // 桌面:滑鼠左鍵按住 = 自動連發
-            if (!_isMobile)
+            if (_isMobile)
             {
-                _fireHeld = Input.GetMouseButton(0);
+                // 行動:射擊按鈕觸控判定(與 OnGUI 視覺共用同一矩形)
+                _fireHeld = false;
+                for (int i = 0; i < Input.touchCount; i++)
+                {
+                    if (FireButtonRect.Contains(Input.GetTouch(i).position))
+                    {
+                        _fireHeld = true;
+                        break;
+                    }
+                }
             }
-            // 行動:射擊按鈕在 OnGUI 處理,設定 _fireHeld
+            else
+            {
+                // 桌面:滑鼠左鍵按住 = 自動連發
+                _fireHeld = Input.GetMouseButton(0);
+                // R 鍵手動裝填
+                if (Input.GetKeyDown(KeyCode.R) && !_isReloading && _currentAmmo < magazineSize)
+                    StartReload();
+            }
 
-            if (_fireHeld && Time.time - _lastFireTime >= fireInterval)
+            if (_fireHeld && !_isReloading && _currentAmmo > 0
+                && Time.time - _lastFireTime >= fireInterval)
             {
                 Shoot();
             }
@@ -421,6 +624,7 @@ namespace HKGrid.Fps
         private void Shoot()
         {
             _lastFireTime = Time.time;
+            _currentAmmo--;
 
             // 命中掃描:從攝影機中心向前射線(準星方向)
             Vector3 origin = _mainCam.transform.position;
@@ -433,8 +637,9 @@ namespace HKGrid.Fps
             {
                 hitPoint = hit.point;
                 SpawnImpact(hitPoint, hit.normal);
-                _hitMarkerUntil = Time.time + 0.15f;
-                Debug.Log($"[FpsWeapon] 射擊命中: {hit.collider.gameObject.name} @ {hitPoint} (dist={hit.distance:F1}m)");
+                _hitMarkerStart = Time.time;   // 命中標記動畫起點
+                if (_audio != null && _hitClip != null)
+                    _audio.PlayOneShot(_hitClip, hitSoundVolume);
             }
             else
             {
@@ -459,6 +664,38 @@ namespace HKGrid.Fps
             // 槍聲(程序化生成或自訂音效)
             if (_audio != null && _gunshotClip != null)
                 _audio.PlayOneShot(_gunshotClip, gunshotVolume);
+
+            // 後座力(視模視覺):視模攝影機上傾 + 視模根後退/上抬 + 水平散布
+            _recoilCamTilt += recoilCamKick;
+            _recoilYaw += Random.Range(-recoilYawJitter, recoilYawJitter);
+            _recoilVmPos += new Vector3(0f, recoilVmKickUp, -recoilVmKickBack);
+            _recoilVmPitch += recoilVmKickPitch;
+
+            // 準星張開
+            _crosshairBloom += crosshairBloomPerShot;
+
+            // 彈匣空了 → 自動裝填
+            if (_currentAmmo <= 0 && !_isReloading)
+                StartReload();
+        }
+
+        // ── 裝填 ────────────────────────────────────────────────
+
+        private void StartReload()
+        {
+            _isReloading = true;
+            _reloadEndTime = Time.time + reloadTime;
+            Debug.Log("[FpsWeapon] 開始裝填");
+        }
+
+        private void UpdateReload()
+        {
+            if (_isReloading && Time.time >= _reloadEndTime)
+            {
+                _currentAmmo = magazineSize;
+                _isReloading = false;
+                Debug.Log("[FpsWeapon] 裝填完成");
+            }
         }
 
         // ── 槍口閃光更新 ────────────────────────────────────────
@@ -509,7 +746,6 @@ namespace HKGrid.Fps
                 spark = go.transform;
                 _impacts.Add(spark);
                 _impactHideTimes.Add(0f);
-                // 維護平行 list 長度
             }
 
             spark.position = pos + normal * 0.02f;  // 略偏離表面避免 z-fight
@@ -519,15 +755,9 @@ namespace HKGrid.Fps
 
             // 記錄此火花的隱藏時間(以 index 對應)
             int idx = _impacts.IndexOf(spark);
+            while (_impactHideTimes.Count < _impacts.Count) _impactHideTimes.Add(0f);
             if (idx >= 0 && idx < _impactHideTimes.Count)
                 _impactHideTimes[idx] = Time.time + impactDuration;
-            else
-            {
-                // 長度不同步:補上
-                while (_impactHideTimes.Count < _impacts.Count) _impactHideTimes.Add(0f);
-                if (idx >= 0 && idx < _impactHideTimes.Count)
-                    _impactHideTimes[idx] = Time.time + impactDuration;
-            }
         }
 
         private void UpdateImpacts()
@@ -552,11 +782,32 @@ namespace HKGrid.Fps
                                  && hit.collider != null;
         }
 
-        // ── 視模搖晃(行走 bob + 閒置呼吸)─────────────────────
+        // ── 準星動態張開(射擊 + 移動)──────────────────────────
+
+        private void UpdateCrosshairBloom()
+        {
+            // 移動量貢獻
+            float speed = 0f;
+            var cc = GetComponent<CharacterController>();
+            if (cc != null)
+            {
+                Vector3 v = cc.velocity;
+                v.y = 0f;
+                speed = v.magnitude;
+            }
+            float targetBloom = speed * crosshairBloomPerSpeed;
+            // 射擊張開量自然衰減(指數回正)+ 移動量持續貢獻
+            _crosshairBloom = Mathf.Lerp(_crosshairBloom, targetBloom,
+                                         1f - Mathf.Exp(-crosshairBloomRecover * Time.deltaTime));
+            float targetGap = Mathf.Clamp(crosshairGap + _crosshairBloom, crosshairGap, crosshairMaxGap);
+            _crosshairGapCurrent = Mathf.Lerp(_crosshairGapCurrent, targetGap,
+                                              1f - Mathf.Exp(-crosshairBloomRecover * Time.deltaTime));
+        }
+
+        // ── 視模搖晃 bob(行走 + 閒置呼吸,計算位移偏移)─────────
 
         private void UpdateViewmodelBob()
         {
-            // 用 CharacterController 速度推估移動量(若有);否則用水平輸入
             float speed = 0f;
             var cc = GetComponent<CharacterController>();
             if (cc != null)
@@ -567,36 +818,79 @@ namespace HKGrid.Fps
             }
 
             if (speed > 0.5f)
-            {
                 _bobPhase += Time.deltaTime * bobFrequency;
-            }
             else
-            {
-                // 閒置:慢速呼吸
-                _bobPhase += Time.deltaTime * 2f;
-            }
+                _bobPhase += Time.deltaTime * 2f;  // 閒置:慢速呼吸
 
             float bobY = (speed > 0.5f ? Mathf.Sin(_bobPhase) * bobAmplitude
                                         : Mathf.Sin(_bobPhase) * idleSwayAmplitude);
             float bobX = (speed > 0.5f ? Mathf.Cos(_bobPhase * 0.5f) * bobAmplitude * 0.6f
                                         : Mathf.Cos(_bobPhase) * idleSwayAmplitude * 0.5f);
-            _weaponRoot.localPosition = _weaponBaseLocalPos + new Vector3(bobX, bobY, 0f);
+            _bobOffset = new Vector3(bobX, bobY, 0f);
         }
 
-        // ── OnGUI:準星 + 射擊按鈕(行動)──────────────────────
+        // ── 視角搖晃 sway(視模跟隨視角轉動,反向 lag)──────────
+
+        private void UpdateSway()
+        {
+            Vector3 cur = transform.eulerAngles;
+            // DeltaAngle 處理 -180~180 環繞
+            float dPitch = Mathf.DeltaAngle(_prevCamEuler.x, cur.x);
+            float dYaw = Mathf.DeltaAngle(_prevCamEuler.y, cur.y);
+            _prevCamEuler = cur;
+
+            // 視模本地空間:攝影機上仰(+pitch)→ 槍下傾(lag);右轉(+yaw)→ 槍左偏
+            Quaternion swayTargetRot = Quaternion.Euler(-dPitch * swayRotAmount, -dYaw * swayRotAmount, 0f);
+            Vector3 swayTargetPos = new Vector3(-dYaw * swayPosAmount, dPitch * swayPosAmount, 0f);
+
+            float k = 1f - Mathf.Exp(-swaySmooth * Time.deltaTime);
+            _swayRot = Quaternion.Slerp(_swayRot, swayTargetRot, k);
+            _swayPos = Vector3.Lerp(_swayPos, swayTargetPos, k);
+        }
+
+        // ── 後座力衰減(視模視覺)──────────────────────────────
+
+        private void UpdateRecoil()
+        {
+            float k = 1f - Mathf.Exp(-recoilRecoverSpeed * Time.deltaTime);
+            _recoilCamTilt = Mathf.Lerp(_recoilCamTilt, 0f, k);
+            _recoilYaw = Mathf.Lerp(_recoilYaw, 0f, k);
+            _recoilVmPos = Vector3.Lerp(_recoilVmPos, Vector3.zero, k);
+            _recoilVmPitch = Mathf.Lerp(_recoilVmPitch, 0f, k);
+        }
+
+        /// <summary>組合並套用視模根位移/旋轉 + 視模攝影機後座傾斜(LateUpdate 呼叫)。</summary>
+        private void ApplyViewmodelTransform()
+        {
+            // 視模根:基準 + bob + sway 位移 + 後座位移
+            _weaponRoot.localPosition = _weaponBaseLocalPos + _bobOffset + _swayPos + _recoilVmPos;
+            // 視模根旋轉:基準 * sway * 後座上仰
+            _weaponRoot.localRotation = _weaponBaseLocalRot * _swayRot * Quaternion.Euler(-_recoilVmPitch, 0f, 0f);
+
+            // 視模攝影機:後座上傾 + 水平散布(本地旋轉;負 X = 上仰)
+            _vmCam.transform.localRotation = Quaternion.Euler(-_recoilCamTilt, _recoilYaw, 0f);
+        }
+
+        // ── OnGUI:準星 + 命中標記 + 彈藥 HUD + 射擊按鈕(行動)──
 
         private void OnGUI()
         {
             DrawCrosshair();
+            DrawHitMarker();
+            DrawAmmoHUD();
             if (_isMobile)
                 DrawFireButton();
         }
+
+        // ── 動態準星 ────────────────────────────────────────────
 
         private void DrawCrosshair()
         {
             float cx = Screen.width * 0.5f;
             float cy = Screen.height * 0.5f;
             Color c = _crosshairOnTarget ? crosshairHitColor : crosshairColor;
+            float gap = _crosshairGapCurrent;
+            float arm = crosshairSize;
 
             var prevColor = GUI.color;
             GUI.color = c;
@@ -604,16 +898,16 @@ namespace HKGrid.Fps
 
             // 上
             GUI.DrawTexture(new Rect(cx - crosshairThickness * 0.5f,
-                cy - crosshairGap - crosshairSize, crosshairThickness, crosshairSize), tex);
+                cy - gap - arm, crosshairThickness, arm), tex);
             // 下
             GUI.DrawTexture(new Rect(cx - crosshairThickness * 0.5f,
-                cy + crosshairGap, crosshairThickness, crosshairSize), tex);
+                cy + gap, crosshairThickness, arm), tex);
             // 左
-            GUI.DrawTexture(new Rect(cx - crosshairGap - crosshairSize,
-                cy - crosshairThickness * 0.5f, crosshairSize, crosshairThickness), tex);
+            GUI.DrawTexture(new Rect(cx - gap - arm,
+                cy - crosshairThickness * 0.5f, arm, crosshairThickness), tex);
             // 右
-            GUI.DrawTexture(new Rect(cx + crosshairGap,
-                cy - crosshairThickness * 0.5f, crosshairSize, crosshairThickness), tex);
+            GUI.DrawTexture(new Rect(cx + gap,
+                cy - crosshairThickness * 0.5f, arm, crosshairThickness), tex);
 
             // 中心黑底圓點(確保在任何背景下可見)
             GUI.color = new Color(0f, 0f, 0f, 0.6f);
@@ -624,15 +918,199 @@ namespace HKGrid.Fps
             GUI.color = c;
             GUI.DrawTexture(new Rect(cx - 1.5f, cy - 1.5f, 3f, 3f), tex);
 
-            // 命中標記(X,短暫顯示)
-            if (Time.time < _hitMarkerUntil)
+            GUI.color = prevColor;
+        }
+
+        // ── 命中標記(動畫:縮放 pop + 淡出)────────────────────
+
+        private void DrawHitMarker()
+        {
+            float elapsed = Time.time - _hitMarkerStart;
+            if (elapsed < 0f || elapsed > hitMarkerDuration) return;
+
+            float t = elapsed / hitMarkerDuration;          // 0 → 1
+            float alpha = 1f - t;                            // 淡出
+            // 前 30% 時間由 pop 縮放回 1.0
+            float scale = Mathf.Lerp(hitMarkerPopScale, 1f, Mathf.Clamp01(t / 0.3f));
+
+            float cx = Screen.width * 0.5f;
+            float cy = Screen.height * 0.5f;
+            float m = 9f * scale;
+
+            var prevColor = GUI.color;
+            GUI.color = new Color(hitMarkerColor.r, hitMarkerColor.g, hitMarkerColor.b, hitMarkerColor.a * alpha);
+            // 四條斜線構成 X 命中標記(上左/上右/下左/下右 各一短線)
+            DrawGUILine(new Vector2(cx - m, cy - m), new Vector2(cx - m * 0.4f, cy - m * 0.4f), 2.5f);
+            DrawGUILine(new Vector2(cx + m, cy - m), new Vector2(cx + m * 0.4f, cy - m * 0.4f), 2.5f);
+            DrawGUILine(new Vector2(cx - m, cy + m), new Vector2(cx - m * 0.4f, cy + m * 0.4f), 2.5f);
+            DrawGUILine(new Vector2(cx + m, cy + m), new Vector2(cx + m * 0.4f, cy + m * 0.4f), 2.5f);
+            GUI.color = prevColor;
+        }
+
+        // ── 彈藥 HUD(右下角)───────────────────────────────────
+
+        private void DrawAmmoHUD()
+        {
+            float pad = fireButtonMargin;
+            float boxW = 150f;
+            float boxH = 64f;
+            float x = Screen.width - boxW - pad;
+            float y = Screen.height - boxH - pad;
+            var box = new Rect(x, y, boxW, boxH);
+
+            var prevColor = GUI.color;
+
+            // 背景半透明圓角矩形(以 whiteTexture + 背景色)
+            GUI.color = new Color(0f, 0f, 0f, 0.45f);
+            GUI.DrawTexture(box, Texture2D.whiteTexture);
+
+            bool lowAmmo = _currentAmmo <= magazineSize * lowAmmoThreshold;
+            Color txtColor = _isReloading
+                ? new Color(1f, 0.75f, 0.25f, 1f)
+                : (lowAmmo ? new Color(1f, 0.35f, 0.35f, 1f) : Color.white);
+
+            if (_isReloading)
             {
-                GUI.color = new Color(1f, 0.3f, 0.3f, 0.95f);
-                float m = 8f;
-                // 兩條對角線
-                DrawGUILine(new Vector2(cx - m, cy - m), new Vector2(cx + m, cy + m), 2f);
-                DrawGUILine(new Vector2(cx - m, cy + m), new Vector2(cx + m, cy - m), 2f);
+                // 裝填進度條
+                float prog = Mathf.Clamp01((reloadTime - (_reloadEndTime - Time.time)) / reloadTime);
+                var barBg = new Rect(x + 14f, y + boxH * 0.5f - 4f, boxW - 28f, 8f);
+                GUI.color = new Color(0.2f, 0.2f, 0.2f, 0.9f);
+                GUI.DrawTexture(barBg, Texture2D.whiteTexture);
+                var barFg = new Rect(barBg.x, barBg.y, barBg.width * prog, barBg.height);
+                GUI.color = new Color(1f, 0.75f, 0.25f, 1f);
+                GUI.DrawTexture(barFg, Texture2D.whiteTexture);
+
+                var style = new GUIStyle(GUI.skin.label)
+                {
+                    fontSize = 16, alignment = TextAnchor.UpperCenter,
+                    normal = { textColor = txtColor }
+                };
+                GUI.Label(new Rect(x, y + 6f, boxW, 24f), "裝填中", style);
             }
+            else
+            {
+                // 彈藥數字「30 / 30」
+                var style = new GUIStyle(GUI.skin.label)
+                {
+                    fontSize = 30, fontStyle = FontStyle.Bold,
+                    alignment = TextAnchor.MiddleRight,
+                    normal = { textColor = txtColor }
+                };
+                GUI.Label(new Rect(x + 6f, y + 8f, boxW - 12f, 34f), $"{_currentAmmo} / {magazineSize}", style);
+
+                // 副標籤
+                var sub = new GUIStyle(GUI.skin.label)
+                {
+                    fontSize = 12, alignment = TextAnchor.LowerLeft,
+                    normal = { textColor = new Color(0.8f, 0.8f, 0.8f, 0.9f) }
+                };
+                GUI.Label(new Rect(x + 12f, y + boxH - 20f, boxW - 24f, 16f), "彈藥", sub);
+            }
+
+            GUI.color = prevColor;
+        }
+
+        // ── 射擊按鈕(行動,現代化)──────────────────────────────
+
+        /// <summary>
+        /// 計算射擊按鈕螢幕矩形。
+        /// v2.7.6:預設位於左側、垂直置中(在左側移動搖桿上方),由 fireButtonOnLeft 控制;
+        /// 關閉則回退至舊右下角位置。
+        /// </summary>
+        private Rect ComputeFireButtonRect()
+        {
+            float size = fireButtonSize;
+            float margin = fireButtonMargin;
+            float x, y;
+            if (fireButtonOnLeft)
+            {
+                // 左側、垂直置中(移動搖桿上方)。水平貼左邊界。
+                x = margin;
+                y = Screen.height * fireButtonVerticalCenter - size * 0.5f;
+            }
+            else
+            {
+                // 舊位置:右下角
+                x = Screen.width - size - margin;
+                y = Screen.height - size - margin;
+            }
+            return new Rect(x, y, size, size);
+        }
+
+        private void DrawFireButton()
+        {
+            var baseRect = ComputeFireButtonRect();
+            FireButtonRect = baseRect;  // 每幀更新(螢幕方向/尺寸變化時同步)
+
+            // 觸控判定(視覺用;射擊判定在 HandleInput)
+            bool touched = false;
+            for (int i = 0; i < Input.touchCount; i++)
+            {
+                if (baseRect.Contains(Input.GetTouch(i).position))
+                {
+                    touched = true;
+                    break;
+                }
+            }
+
+            // 按下縮放動畫
+            float targetScale = touched ? fireButtonPressScale : 1f;
+            _fireButtonScale = Mathf.Lerp(_fireButtonScale, targetScale,
+                                          1f - Mathf.Exp(-fireButtonScaleSmooth * Time.deltaTime));
+
+            // 以中心縮放
+            Vector2 center = baseRect.center;
+            float w = baseRect.width * _fireButtonScale;
+            float h = baseRect.height * _fireButtonScale;
+            var rect = new Rect(center.x - w * 0.5f, center.y - h * 0.5f, w, h);
+
+            var prevColor = GUI.color;
+
+            // 發光環(按下時)
+            if (touched)
+            {
+                float glowSize = baseRect.width * 1.25f;
+                var glowRect = new Rect(center.x - glowSize * 0.5f, center.y - glowSize * 0.5f, glowSize, glowSize);
+                GUI.color = Color.white;
+                GUI.DrawTexture(glowRect, _fireButtonGlowTex);
+            }
+
+            // 主按鈕(徑向漸層圓)
+            GUI.color = Color.white;
+            GUI.DrawTexture(rect, _fireButtonTex);
+
+            // 按下時覆蓋按壓色(半透明)
+            if (touched)
+            {
+                GUI.color = fireButtonPressedColor;
+                GUI.DrawTexture(rect, _fireButtonGlowTex);  // 圓形遮罩貼圖
+            }
+
+            // 槍圖示(程序化)
+            DrawGunIcon(rect, touched ? Color.white : new Color(0.85f, 0.9f, 1f, 0.95f));
+
+            GUI.color = prevColor;
+        }
+
+        /// <summary>以 GUI 矩形繪製程序化槍械剪影(槍管+機匣+握把)。</summary>
+        private static void DrawGunIcon(Rect btn, Color color)
+        {
+            var prevColor = GUI.color;
+            GUI.color = color;
+            var tex = Texture2D.whiteTexture;
+            Vector2 c = btn.center;
+            float w = btn.width, h = btn.height;
+            float thick = w * 0.10f;
+
+            // 槍管(水平,偏上)
+            GUI.DrawTexture(new Rect(c.x - w * 0.02f, c.y - h * 0.26f, w * 0.30f, thick), tex);
+            // 機匣(中央方塊)
+            float bs = w * 0.18f;
+            GUI.DrawTexture(new Rect(c.x - bs * 0.5f, c.y - bs * 0.5f, bs, bs), tex);
+            // 握把(垂直,偏下)
+            GUI.DrawTexture(new Rect(c.x - w * 0.05f, c.y + h * 0.06f, thick, h * 0.22f), tex);
+            // 扳機護圈小點(裝飾)
+            GUI.DrawTexture(new Rect(c.x - w * 0.02f, c.y + h * 0.04f, thick * 0.7f, thick * 0.7f), tex);
 
             GUI.color = prevColor;
         }
@@ -648,47 +1126,6 @@ namespace HKGrid.Fps
             GUIUtility.RotateAroundPivot(angle, a);
             GUI.DrawTexture(new Rect(a.x, a.y - width * 0.5f, len, width), Texture2D.whiteTexture);
             GUI.matrix = prevMatrix;
-        }
-
-        // ── 射擊按鈕(行動)──────────────────────────────────────
-
-        private void DrawFireButton()
-        {
-            float size = fireButtonSize;
-            float margin = fireButtonMargin;
-            // 右下角(齒輪按鈕在右上,不衝突)
-            float x = Screen.width - size - margin;
-            float y = Screen.height - size - margin;
-            var rect = new Rect(x, y, size, size);
-            FireButtonRect = rect;
-
-            // 觸控判定:手指在此區域內按下 = 射擊
-            bool touched = false;
-            foreach (Touch t in Input.touches)
-            {
-                if (rect.Contains(t.position))
-                {
-                    touched = true;
-                    break;
-                }
-            }
-            _fireHeld = touched;
-
-            // 繪製按鈕(半透明圓形 + 槍圖示文字)
-            var prevColor = GUI.color;
-            GUI.color = touched
-                ? new Color(1f, 0.5f, 0.3f, 0.7f)
-                : new Color(0.4f, 0.5f, 0.6f, 0.5f);
-            GUI.DrawTexture(rect, Texture2D.whiteTexture);
-            GUI.color = prevColor;
-
-            var style = new GUIStyle(GUI.skin.label)
-            {
-                fontSize = Mathf.RoundToInt(size * 0.28f),
-                alignment = TextAnchor.MiddleCenter,
-                normal = { textColor = Color.white }
-            };
-            GUI.Label(rect, "射擊", style);
         }
     }
 }
