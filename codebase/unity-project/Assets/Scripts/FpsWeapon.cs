@@ -1,12 +1,17 @@
-// FpsWeapon.cs — v2.7.6: FPS 武器系統 + 現代化 UI/UX
+// FpsWeapon.cs — v2.7.7: FPS 武器系統 + 現代化 UI/UX + 命中碰撞效果 + 高對比 HUD
 //
 // 功能:
 //   1. 雙手持槍視模(程序化基本幾何,掛於攝影機;獨立圖層 + 獨立攝影機,不穿模)
-//   2. 射擊(命中掃描 Raycast + 槍口閃光 + 彈道線 + 命中火花 + 程序槍聲)
-//   3. 現代化準星(動態張開:射擊/移動時張開,靜止時收縮;命中標記動畫)
-//   4. 彈藥系統(彈匣 + 自動裝填 + 裝填進度 HUD)
+//   2. 射擊(命中掃描 Raycast 150m + 槍口閃光 + 彈道線 + 命中碰撞效果 + 程序槍聲)
+//   3. 現代化準星(動態張開 + 黑色描邊確保高對比;命中標記動畫 + 陰影)
+//   4. 彈藥系統(彈匣 + 自動裝填 + 裝填進度 HUD;高對比深色面板 + 文字陰影)
 //   5. 視模動態(行走 bob + 視角搖晃 sway + 後座力 kick)
 //   6. 現代化射擊按擊按鈕(徑向漸層 + 槍圖示 + 按下縮放動畫 + 發光環)
+//
+// v2.7.7 修正:
+//   - HUD 文字/背景對比不足(亮背景上看不見)→ 深色面板(0.82 不透明)+ 文字陰影 + 描邊
+//   - 命中無可見碰撞效果 → 命中點生成 spark(亮白核心)+ glow(橙色光暈)+
+//     閃光燈(PointLight)+ 4 片碎屑(物理拋飛 + 重力 + 縮減)
 //
 // 輸入:
 //   桌面(Editor/Standalone):滑鼠左鍵射擊(長按連發);R 鍵手動裝填
@@ -42,14 +47,14 @@ namespace HKGrid.Fps
         [Header("射擊")]
         [Tooltip("射擊間隔(秒)。0.1s = 600 RPM")]
         public float fireInterval = 0.1f;
-        [Tooltip("最大射程(m)。命中掃描 Raycast 距離")]
-        public float range = 300f;
+        [Tooltip("最大射程(m)。命中掃描 Raycast 距離。v2.7.7:150m(真實香港街區交戰距離)")]
+        public float range = 150f;
         [Tooltip("槍口閃光持續幀數")]
         public int muzzleFlashFrames = 2;
         [Tooltip("彈道線持續時間(秒)")]
         public float tracerDuration = 0.05f;
-        [Tooltip("命中火花持續時間(秒)")]
-        public float impactDuration = 0.25f;
+        [Tooltip("命中碰撞效果持續時間(秒)。v2.7.7:spark+glow+light+碎屑")]
+        public float impactDuration = 0.4f;
 
         // ── 彈藥系統(v2.7.6)──
         [Header("彈藥(v2.7.6)")]
@@ -60,6 +65,12 @@ namespace HKGrid.Fps
         [Tooltip("低彈量警示門檻(占彈匣容量比例,低於則 HUD 變紅)")]
         [Range(0f, 0.5f)]
         public float lowAmmoThreshold = 0.3f;
+
+        // v2.7.7:iOS IPA 上彈藥 HUD 顯示過小 → 行動平台放大 2.5×;Unity Editor 不變(1×)。
+        [Header("HUD 縮放(v2.7.7)")]
+        [Tooltip("行動平台(iOS IPA)HUD 縮放倍率。Unity Editor/Standalone 一律 1×(不放大)")]
+        [Range(1f, 4f)]
+        public float mobileHudScale = 2.5f;
 
         // ── 視模設定 ──
         [Header("視模(槍+手)")]
@@ -169,9 +180,21 @@ namespace HKGrid.Fps
         private LineRenderer _tracer;
         private float _tracerHideTime;
 
-        // 命中火花(物件池)
-        private readonly List<Transform> _impacts = new List<Transform>();
+        // 命中碰撞效果(v2.7.7:spark + glow + light + debris,物件池)
+        // 每個 ImpactFX = 一組(sparkQuad, glowQuad, light, debris[4]);啟用/停用整組重用。
+        private readonly List<ImpactFX> _impacts = new List<ImpactFX>();
         private readonly List<float> _impactHideTimes = new List<float>();
+
+        // v2.7.7: ImpactFX 結構(spark 亮白核心 + glow 橙光暈 + PointLight + 4 片碎屑)
+        private struct ImpactFX
+        {
+            public Transform root;          // 整組父物件(便於整組 SetActive)
+            public Renderer spark;          // 亮白核心 quad(快速閃爍)
+            public Renderer glow;           // 橙色光暈 quad(較大,慢淡出)
+            public Light light;             // 命中點閃光燈(照亮世界幾何)
+            public Transform[] debris;      // 4 片碎屑(拋飛 + 重力 + 縮減)
+            public Vector3[] debrisVel;     // 各碎屑初始速度(世界空間)
+        }
 
         // 準星命中偵測 + 動態張開
         private bool _crosshairOnTarget;
@@ -212,7 +235,7 @@ namespace HKGrid.Fps
         private AudioClip _hitClip;
 
         // 材質快取(程序化建立,不需外部資源)
-        private Material _matBody, _matBarrel, _matGrip, _matMag, _matSight, _matHand, _matMuzzle, _matTracer, _matImpact;
+        private Material _matBody, _matBarrel, _matGrip, _matMag, _matSight, _matHand, _matMuzzle, _matTracer, _matImpact, _matSpark, _matGlow, _matDebris;
 
         private void Awake()
         {
@@ -238,7 +261,7 @@ namespace HKGrid.Fps
             _crosshairGapCurrent = crosshairGap;
             _prevCamEuler = transform.eulerAngles;
 
-            Debug.Log("[FpsWeapon] v2.7.6 初始化完成:視模 + 現代化準星 + 彈藥 HUD + 後座力 + 搖晃 已就緒");
+            Debug.Log("[FpsWeapon] v2.7.7 初始化完成:視模 + 現代化準星(描邊)+ 彈藥 HUD(高對比 + 行動 2.5×)+ 命中碰撞效果 + 後座力 + 搖晃 已就緒");
         }
 
         // ── 視模攝影機 ─────────────────────────────────────────
@@ -290,7 +313,11 @@ namespace HKGrid.Fps
             _matHand   = NewMat(unlit, new Color(0.82f, 0.68f, 0.55f));  // 膚色
             _matMuzzle = NewMat(unlit, new Color(1f, 0.92f, 0.55f));     // 亮黃(槍口閃光)
             _matTracer = NewMat(unlit, new Color(1f, 0.85f, 0.3f));      // 黃(彈道線)
-            _matImpact = NewMat(unlit, new Color(1f, 0.7f, 0.2f));       // 橙(命中火花)
+            _matImpact = NewMat(unlit, new Color(1f, 0.7f, 0.2f));       // 橙(命中火花,舊版相容)
+            // v2.7.7:命中碰撞效果專用材質(spark 亮白核心、glow 橙色光暈、debris 暗橙碎屑)
+            _matSpark  = NewMat(unlit, new Color(1f, 0.96f, 0.78f));     // 亮白黃(高溫核心)
+            _matGlow   = NewMat(unlit, new Color(1f, 0.55f, 0.18f));     // 橙(光暈)
+            _matDebris = NewMat(unlit, new Color(0.95f, 0.6f, 0.15f));   // 暗橙(碎屑)
         }
 
         private static Material NewMat(Shader shader, Color color)
@@ -721,53 +748,166 @@ namespace HKGrid.Fps
                 _tracer.enabled = false;
         }
 
-        // ── 命中火花(物件池)──────────────────────────────────
+        // ── 命中碰撞效果(v2.7.7:spark + glow + light + debris,物件池)──
 
         private void SpawnImpact(Vector3 pos, Vector3 normal)
         {
-            // 重用已隱藏的火花;若無則建立
-            Transform spark = null;
+            // 重用已隱藏的 ImpactFX;若無則建立新的一組
+            ImpactFX fx = default;
+            bool found = false;
             for (int i = 0; i < _impacts.Count; i++)
             {
-                if (!_impacts[i].gameObject.activeSelf)
+                if (!_impacts[i].root.gameObject.activeSelf)
                 {
-                    spark = _impacts[i];
+                    fx = _impacts[i];
+                    found = true;
                     break;
                 }
             }
-            if (spark == null)
+            if (!found)
             {
-                var go = GameObject.CreatePrimitive(PrimitiveType.Quad);
-                go.name = "Impact";
-                DestroyCollider(go);
-                go.GetComponent<Renderer>().sharedMaterial = _matImpact;
-                go.transform.SetParent(transform, false);
-                go.layer = 0;  // 世界圖層(主攝影機渲染)
-                spark = go.transform;
-                _impacts.Add(spark);
+                fx = BuildImpactFX();
+                _impacts.Add(fx);
                 _impactHideTimes.Add(0f);
             }
 
-            spark.position = pos + normal * 0.02f;  // 略偏離表面避免 z-fight
-            spark.rotation = Quaternion.LookRotation(normal);  // 面向命中法線(朝向玩家)
-            spark.localScale = new Vector3(0.05f, 0.05f, 1f);
-            spark.gameObject.SetActive(true);
+            // 定位整組:置於命中點,朝向命中法線(面向玩家)
+            fx.root.position = pos + normal * 0.05f;  // 略偏離表面避免 z-fight
+            fx.root.rotation = Quaternion.LookRotation(normal);
 
-            // 記錄此火花的隱藏時間(以 index 對應)
-            int idx = _impacts.IndexOf(spark);
-            while (_impactHideTimes.Count < _impacts.Count) _impactHideTimes.Add(0f);
-            if (idx >= 0 && idx < _impactHideTimes.Count)
-                _impactHideTimes[idx] = Time.time + impactDuration;
+            // spark/glow 重設縮放(上一輪可能被動畫縮放過)
+            fx.spark.transform.localScale = new Vector3(0.08f, 0.08f, 1f);
+            fx.glow.transform.localScale = new Vector3(0.22f, 0.22f, 1f);
+
+            // 閃光燈
+            fx.light.intensity = 2.5f;
+            fx.light.enabled = true;
+
+            // 碎屑:4 片,朝法線半球隨機拋飛 + 重力
+            for (int i = 0; i < fx.debris.Length; i++)
+            {
+                fx.debris[i].localPosition = Vector3.zero;
+                fx.debris[i].localScale = new Vector3(0.018f, 0.018f, 0.018f);
+                // 朝法線方向 + 隨機偏角(半球內)
+                Vector3 dir = (fx.root.up * 0.6f
+                              + fx.root.right * Random.Range(-1f, 1f) * 0.5f
+                              + fx.root.forward * Random.Range(-0.3f, 0.3f)).normalized;
+                float speed = Random.Range(1.5f, 3.5f);
+                fx.debrisVel[i] = dir * speed;
+            }
+
+            fx.root.gameObject.SetActive(true);
+
+            int idx = found ? _impacts.IndexOf(fx) : _impacts.Count - 1;
+            while (_impactHideTimes.Count <= idx) _impactHideTimes.Add(0f);
+            _impactHideTimes[idx] = Time.time + impactDuration;
+        }
+
+        /// <summary>建立一組 ImpactFX(spark 亮白核心 + glow 橙光暈 + PointLight + 4 片碎屑)。</summary>
+        private ImpactFX BuildImpactFX()
+        {
+            var fx = new ImpactFX
+            {
+                root = new GameObject("ImpactFX").transform,
+                debris = new Transform[4],
+                debrisVel = new Vector3[4]
+            };
+            fx.root.SetParent(transform, false);
+            fx.root.gameObject.layer = 0;  // 世界圖層(主攝影機渲染)
+
+            // spark:亮白核心 quad(高溫閃光)
+            var sparkGo = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            sparkGo.name = "Spark";
+            DestroyCollider(sparkGo);
+            sparkGo.GetComponent<Renderer>().sharedMaterial = _matSpark;
+            sparkGo.transform.SetParent(fx.root, false);
+            sparkGo.transform.localPosition = Vector3.zero;
+            sparkGo.transform.localRotation = Quaternion.identity;
+            sparkGo.transform.localScale = new Vector3(0.08f, 0.08f, 1f);
+            sparkGo.layer = 0;
+            fx.spark = sparkGo.GetComponent<Renderer>();
+
+            // glow:橙色光暈 quad(較大,慢淡出)
+            var glowGo = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            glowGo.name = "Glow";
+            DestroyCollider(glowGo);
+            glowGo.GetComponent<Renderer>().sharedMaterial = _matGlow;
+            glowGo.transform.SetParent(fx.root, false);
+            glowGo.transform.localPosition = Vector3.zero;
+            glowGo.transform.localRotation = Quaternion.identity;
+            glowGo.transform.localScale = new Vector3(0.22f, 0.22f, 1f);
+            glowGo.layer = 0;
+            fx.glow = glowGo.GetComponent<Renderer>();
+
+            // PointLight:命中點閃光燈(照亮世界幾何)
+            var lightGo = new GameObject("ImpactLight");
+            lightGo.transform.SetParent(fx.root, false);
+            lightGo.transform.localPosition = Vector3.zero;
+            fx.light = lightGo.AddComponent<Light>();
+            fx.light.type = LightType.Point;
+            fx.light.color = new Color(1f, 0.7f, 0.35f);
+            fx.light.intensity = 0f;
+            fx.light.range = 4f;
+            fx.light.cullingMask = ~0;
+            fx.light.enabled = false;
+
+            // 4 片碎屑(暗橙小方塊)
+            for (int i = 0; i < 4; i++)
+            {
+                var dGo = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                dGo.name = "Debris" + i;
+                DestroyCollider(dGo);
+                dGo.GetComponent<Renderer>().sharedMaterial = _matDebris;
+                dGo.transform.SetParent(fx.root, false);
+                dGo.transform.localPosition = Vector3.zero;
+                dGo.transform.localScale = new Vector3(0.018f, 0.018f, 0.018f);
+                dGo.layer = 0;
+                fx.debris[i] = dGo.transform;
+            }
+
+            fx.root.gameObject.SetActive(false);
+            return fx;
         }
 
         private void UpdateImpacts()
         {
             for (int i = 0; i < _impacts.Count; i++)
             {
-                if (_impacts[i].gameObject.activeSelf && i < _impactHideTimes.Count
-                    && Time.time >= _impactHideTimes[i])
+                var fx = _impacts[i];
+                if (!fx.root.gameObject.activeSelf) continue;
+                if (i >= _impactHideTimes.Count) continue;
+
+                float elapsed = Time.time - (_impactHideTimes[i] - impactDuration);
+                float t = Mathf.Clamp01(elapsed / impactDuration);  // 0 → 1
+
+                // spark:快速縮小 + 保持亮白(前 20% 最亮)
+                float sparkScale = Mathf.Lerp(0.08f, 0.02f, t);
+                fx.spark.transform.localScale = new Vector3(sparkScale, sparkScale, 1f);
+
+                // glow:由 0.22 張開至 0.5 + 淡出(後段)
+                float glowScale = Mathf.Lerp(0.22f, 0.5f, t);
+                fx.glow.transform.localScale = new Vector3(glowScale, glowScale, 1f);
+                fx.glow.material.color = new Color(1f, 0.55f, 0.18f, Mathf.Lerp(0.9f, 0f, t));
+
+                // 閃光燈:前 15% 高強度,快速衰減
+                fx.light.intensity = t < 0.15f ? Mathf.Lerp(2.5f, 0f, t / 0.15f) : 0f;
+
+                // 碎屑:拋物運動(速度 + 重力)+ 縮減
+                float dt = Time.deltaTime;
+                for (int d = 0; d < fx.debris.Length; d++)
                 {
-                    _impacts[i].gameObject.SetActive(false);
+                    fx.debrisVel[d].y += -9.81f * dt;  // 重力
+                    fx.debris[d].position += fx.debrisVel[d] * dt;
+                    // 縮減(後段消失)
+                    float ds = Mathf.Lerp(0.018f, 0f, t);
+                    fx.debris[d].localScale = new Vector3(ds, ds, ds);
+                }
+
+                // 到期 → 隱藏整組
+                if (Time.time >= _impactHideTimes[i])
+                {
+                    fx.root.gameObject.SetActive(false);
+                    fx.light.enabled = false;
                 }
             }
         }
@@ -882,7 +1022,7 @@ namespace HKGrid.Fps
                 DrawFireButton();
         }
 
-        // ── 動態準星 ────────────────────────────────────────────
+        // ── 動態準星(v2.7.7:黑色描邊確保高對比)───────────────
 
         private void DrawCrosshair()
         {
@@ -891,11 +1031,24 @@ namespace HKGrid.Fps
             Color c = _crosshairOnTarget ? crosshairHitColor : crosshairColor;
             float gap = _crosshairGapCurrent;
             float arm = crosshairSize;
+            var tex = Texture2D.whiteTexture;
+            float outline = crosshairThickness + 2f;  // 描邊比本體粗 2px
 
             var prevColor = GUI.color;
-            GUI.color = c;
-            var tex = Texture2D.whiteTexture;
 
+            // v2.7.7:先繪黑色描邊(在亮背景上確保可見),再繪本體色
+            GUI.color = new Color(0f, 0f, 0f, 0.85f);
+            // 上(描邊)
+            GUI.DrawTexture(new Rect(cx - outline * 0.5f, cy - gap - arm - 1f, outline, arm + 2f), tex);
+            // 下
+            GUI.DrawTexture(new Rect(cx - outline * 0.5f, cy + gap - 1f, outline, arm + 2f), tex);
+            // 左
+            GUI.DrawTexture(new Rect(cx - gap - arm - 1f, cy - outline * 0.5f, arm + 2f, outline), tex);
+            // 右
+            GUI.DrawTexture(new Rect(cx + gap - 1f, cy - outline * 0.5f, arm + 2f, outline), tex);
+
+            // 本體色
+            GUI.color = c;
             // 上
             GUI.DrawTexture(new Rect(cx - crosshairThickness * 0.5f,
                 cy - gap - arm, crosshairThickness, arm), tex);
@@ -910,8 +1063,8 @@ namespace HKGrid.Fps
                 cy - crosshairThickness * 0.5f, arm, crosshairThickness), tex);
 
             // 中心黑底圓點(確保在任何背景下可見)
-            GUI.color = new Color(0f, 0f, 0f, 0.6f);
-            float dotR = crosshairThickness * 1.5f;
+            GUI.color = new Color(0f, 0f, 0f, 0.85f);
+            float dotR = crosshairThickness * 1.6f;
             GUI.DrawTexture(new Rect(cx - dotR, cy - dotR, dotR * 2f, dotR * 2f), tex);
 
             // 中心亮點
@@ -921,7 +1074,7 @@ namespace HKGrid.Fps
             GUI.color = prevColor;
         }
 
-        // ── 命中標記(動畫:縮放 pop + 淡出)────────────────────
+        // ── 命中標記(動畫:縮放 pop + 淡出 + 黑色描邊)──────────
 
         private void DrawHitMarker()
         {
@@ -938,8 +1091,16 @@ namespace HKGrid.Fps
             float m = 9f * scale;
 
             var prevColor = GUI.color;
+
+            // v2.7.7:先繪黑色描邊(較粗),再繪本體色——確保命中標記在亮背景上可見
+            GUI.color = new Color(0f, 0f, 0f, 0.8f * alpha);
+            DrawGUILine(new Vector2(cx - m, cy - m), new Vector2(cx - m * 0.4f, cy - m * 0.4f), 4.5f);
+            DrawGUILine(new Vector2(cx + m, cy - m), new Vector2(cx + m * 0.4f, cy - m * 0.4f), 4.5f);
+            DrawGUILine(new Vector2(cx - m, cy + m), new Vector2(cx - m * 0.4f, cy + m * 0.4f), 4.5f);
+            DrawGUILine(new Vector2(cx + m, cy + m), new Vector2(cx + m * 0.4f, cy + m * 0.4f), 4.5f);
+
+            // 本體(黃)
             GUI.color = new Color(hitMarkerColor.r, hitMarkerColor.g, hitMarkerColor.b, hitMarkerColor.a * alpha);
-            // 四條斜線構成 X 命中標記(上左/上右/下左/下右 各一短線)
             DrawGUILine(new Vector2(cx - m, cy - m), new Vector2(cx - m * 0.4f, cy - m * 0.4f), 2.5f);
             DrawGUILine(new Vector2(cx + m, cy - m), new Vector2(cx + m * 0.4f, cy - m * 0.4f), 2.5f);
             DrawGUILine(new Vector2(cx - m, cy + m), new Vector2(cx - m * 0.4f, cy + m * 0.4f), 2.5f);
@@ -947,67 +1108,105 @@ namespace HKGrid.Fps
             GUI.color = prevColor;
         }
 
-        // ── 彈藥 HUD(右下角)───────────────────────────────────
+        // ── 彈藥 HUD(右下角,v2.7.7 高對比 + 行動平台 2.5× 縮放)──
 
         private void DrawAmmoHUD()
         {
-            float pad = fireButtonMargin;
-            float boxW = 150f;
-            float boxH = 64f;
+            // v2.7.7:行動平台(iOS IPA)放大 2.5×;Unity Editor/Standalone 維持 1×。
+            // 所有尺寸(面板寬高、padding、字體、進度條)統一乘以 hudScale。
+            float hudScale = _isMobile ? mobileHudScale : 1f;
+            float pad = fireButtonMargin * hudScale;
+            float boxW = 160f * hudScale;
+            float boxH = 70f * hudScale;
             float x = Screen.width - boxW - pad;
             float y = Screen.height - boxH - pad;
             var box = new Rect(x, y, boxW, boxH);
 
             var prevColor = GUI.color;
 
-            // 背景半透明圓角矩形(以 whiteTexture + 背景色)
-            GUI.color = new Color(0f, 0f, 0f, 0.45f);
+            // v2.7.7:深色面板 0.82 不透明(原 0.45 在亮背景下透光,文字不可讀)
+            GUI.color = new Color(0.04f, 0.05f, 0.08f, 0.82f);
             GUI.DrawTexture(box, Texture2D.whiteTexture);
+            // 邊框(淡藍灰,增加面板定義)
+            GUI.color = new Color(0.35f, 0.42f, 0.52f, 0.9f);
+            DrawBorder(box, 2f * hudScale);
 
             bool lowAmmo = _currentAmmo <= magazineSize * lowAmmoThreshold;
             Color txtColor = _isReloading
-                ? new Color(1f, 0.75f, 0.25f, 1f)
-                : (lowAmmo ? new Color(1f, 0.35f, 0.35f, 1f) : Color.white);
+                ? new Color(1f, 0.8f, 0.3f, 1f)
+                : (lowAmmo ? new Color(1f, 0.4f, 0.4f, 1f) : Color.white);
 
             if (_isReloading)
             {
                 // 裝填進度條
                 float prog = Mathf.Clamp01((reloadTime - (_reloadEndTime - Time.time)) / reloadTime);
-                var barBg = new Rect(x + 14f, y + boxH * 0.5f - 4f, boxW - 28f, 8f);
-                GUI.color = new Color(0.2f, 0.2f, 0.2f, 0.9f);
+                var barBg = new Rect(x + 14f * hudScale, y + boxH * 0.5f - 4f * hudScale,
+                                     boxW - 28f * hudScale, 8f * hudScale);
+                GUI.color = new Color(0.18f, 0.18f, 0.20f, 0.95f);
                 GUI.DrawTexture(barBg, Texture2D.whiteTexture);
                 var barFg = new Rect(barBg.x, barBg.y, barBg.width * prog, barBg.height);
-                GUI.color = new Color(1f, 0.75f, 0.25f, 1f);
+                GUI.color = new Color(1f, 0.8f, 0.3f, 1f);
                 GUI.DrawTexture(barFg, Texture2D.whiteTexture);
 
                 var style = new GUIStyle(GUI.skin.label)
                 {
-                    fontSize = 16, alignment = TextAnchor.UpperCenter,
+                    fontSize = Mathf.RoundToInt(18f * hudScale), alignment = TextAnchor.UpperCenter,
                     normal = { textColor = txtColor }
                 };
-                GUI.Label(new Rect(x, y + 6f, boxW, 24f), "裝填中", style);
+                DrawLabelWithShadow(new Rect(x, y + 8f * hudScale, boxW, 26f * hudScale),
+                                    "裝填中", style, 1.5f * hudScale);
             }
             else
             {
-                // 彈藥數字「30 / 30」
+                // 彈藥數字「30 / 30」(粗體 + 陰影確保高對比)
                 var style = new GUIStyle(GUI.skin.label)
                 {
-                    fontSize = 30, fontStyle = FontStyle.Bold,
+                    fontSize = Mathf.RoundToInt(32f * hudScale), fontStyle = FontStyle.Bold,
                     alignment = TextAnchor.MiddleRight,
                     normal = { textColor = txtColor }
                 };
-                GUI.Label(new Rect(x + 6f, y + 8f, boxW - 12f, 34f), $"{_currentAmmo} / {magazineSize}", style);
+                DrawLabelWithShadow(new Rect(x + 6f * hudScale, y + 8f * hudScale,
+                                             boxW - 12f * hudScale, 36f * hudScale),
+                                    $"{_currentAmmo} / {magazineSize}", style, 1.8f * hudScale);
 
                 // 副標籤
                 var sub = new GUIStyle(GUI.skin.label)
                 {
-                    fontSize = 12, alignment = TextAnchor.LowerLeft,
-                    normal = { textColor = new Color(0.8f, 0.8f, 0.8f, 0.9f) }
+                    fontSize = Mathf.RoundToInt(13f * hudScale), alignment = TextAnchor.LowerLeft,
+                    normal = { textColor = new Color(0.88f, 0.90f, 0.95f, 1f) }
                 };
-                GUI.Label(new Rect(x + 12f, y + boxH - 20f, boxW - 24f, 16f), "彈藥", sub);
+                DrawLabelWithShadow(new Rect(x + 12f * hudScale, y + boxH - 22f * hudScale,
+                                             boxW - 24f * hudScale, 18f * hudScale),
+                                    "彈藥", sub, 1.2f * hudScale);
             }
 
             GUI.color = prevColor;
+        }
+
+        /// <summary>繪製矩形邊框(以 whiteTexture 四條邊)。</summary>
+        private static void DrawBorder(Rect r, float t)
+        {
+            var tex = Texture2D.whiteTexture;
+            GUI.DrawTexture(new Rect(r.x, r.y, r.width, t), tex);                 // 上
+            GUI.DrawTexture(new Rect(r.x, r.yMax - t, r.width, t), tex);          // 下
+            GUI.DrawTexture(new Rect(r.x, r.y, t, r.height), tex);                // 左
+            GUI.DrawTexture(new Rect(r.xMax - t, r.y, t, r.height), tex);         // 右
+        }
+
+        /// <summary>繪製帶陰影的 GUI Label(陰影偏移 = scale 像素,深黑半透明)。</summary>
+        private static void DrawLabelWithShadow(Rect r, string text, GUIStyle style, float shadowOffset)
+        {
+            var prevColor = GUI.color;
+            var origColor = style.normal.textColor;
+            // 陰影(黑)
+            var shadowRect = new Rect(r.x + shadowOffset, r.y + shadowOffset, r.width, r.height);
+            GUI.color = new Color(0f, 0f, 0f, origColor.a * 0.85f);
+            style.normal.textColor = GUI.color;
+            GUI.Label(shadowRect, text, style);
+            // 本體
+            GUI.color = prevColor;
+            style.normal.textColor = origColor;
+            GUI.Label(r, text, style);
         }
 
         // ── 射擊按鈕(行動,現代化)──────────────────────────────
@@ -1019,8 +1218,10 @@ namespace HKGrid.Fps
         /// </summary>
         private Rect ComputeFireButtonRect()
         {
-            float size = fireButtonSize;
-            float margin = fireButtonMargin;
+            // v2.7.7:行動平台(iOS IPA)放大 2.5×;Unity Editor/Standalone 維持 1×。
+            float hudScale = _isMobile ? mobileHudScale : 1f;
+            float size = fireButtonSize * hudScale;
+            float margin = fireButtonMargin * hudScale;
             float x, y;
             if (fireButtonOnLeft)
             {

@@ -30,6 +30,12 @@ namespace HKGrid.Debugging
         [Tooltip("是否顯示覆蓋層(預設隱藏;可用齒輪按鈕或 Q 鍵開啟)")]
         public bool show = false;
 
+        // v2.7.7:行動平台(iOS IPA)齒輪按鈕過小 → 放大 2.5×;Unity Editor 不變(1×)。
+        [Header("行動縮放(v2.7.7)")]
+        [Tooltip("行動平台(iOS IPA)齒輪按鈕縮放倍率。Unity Editor/Standalone 一律 1×(不放大)")]
+        [Range(1f, 4f)]
+        public float mobileGearScale = 2.5f;
+
         // v2.5.0: 齒輪按鈕螢幕矩形(供 TouchPlayerController 排除該區域觸控)
         public static Rect GearButtonRect = Rect.zero;
 
@@ -37,6 +43,9 @@ namespace HKGrid.Debugging
         private GUIStyle _style;
         private GUIStyle _bgStyle;
         private GUIStyle _gearStyle;
+        // v2.7.7:日誌面板專用背景(20% 不透明)+ 標題樣式
+        private GUIStyle _logPanelBgStyle;
+        private GUIStyle _logTitleStyle;
         private bool _styleInit;
         private int _loadedChunks;
         private int _loadingChunks;
@@ -217,6 +226,19 @@ namespace HKGrid.Debugging
             _bgStyle = new GUIStyle();
             _bgStyle.normal.background = MakeTex(2, 2, new Color(0f, 0f, 0f, 0.65f));
 
+            // v2.7.7:日誌面板專用背景——20% 不透明(使用者要求;比共用 _bgStyle 更透,可透視遊戲畫面)
+            _logPanelBgStyle = new GUIStyle();
+            _logPanelBgStyle.normal.background = MakeTex(2, 2, new Color(0f, 0f, 0f, 0.20f));
+
+            // v2.7.7:日誌面板標題樣式「日誌面板」(無 emoji——Unity 預設字型無 emoji 字模)
+            _logTitleStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = Mathf.Max(13, Mathf.RoundToInt(Screen.height * 0.020f)),
+                alignment = TextAnchor.UpperLeft,
+                fontStyle = FontStyle.Bold,
+            };
+            _logTitleStyle.normal.textColor = new Color(0.85f, 0.90f, 0.98f, 0.95f);
+
             // v2.5.0: 齒輪按鈕樣式(半透明深色圓鈕)
             _gearStyle = new GUIStyle(GUI.skin.button)
             {
@@ -284,11 +306,19 @@ namespace HKGrid.Debugging
             InitStyles();
 
             // v2.5.0: 齒輪按鈕 — 永遠顯示(即使覆蓋層隱藏),點擊切換顯示/隱藏
-            float gearSize = Mathf.Max(44f, Screen.height * 0.06f);
-            float gearMargin = Screen.height * 0.02f;
+            // v2.7.7:行動平台(iOS IPA)放大 2.5×;Unity Editor/Standalone 維持 1×。
+            float gearScale = (Application.isMobilePlatform || Input.touchSupported) ? mobileGearScale : 1f;
+            float gearSize = Mathf.Max(44f, Screen.height * 0.06f) * gearScale;
+            float gearMargin = Screen.height * 0.02f * gearScale;
             var gearRect = new Rect(Screen.width - gearSize - gearMargin, gearMargin, gearSize, gearSize);
             GearButtonRect = gearRect;
-            if (GUI.Button(gearRect, "\u2699", _gearStyle))
+
+            // 齒輪圖示字級亦隨縮放(避免按鈕變大但圖示仍小)
+            var gearStyleScaled = new GUIStyle(_gearStyle)
+            {
+                fontSize = Mathf.Max(20, Mathf.RoundToInt(Screen.height * 0.03f * gearScale))
+            };
+            if (GUI.Button(gearRect, "\u2699", gearStyleScaled))
             {
                 show = !show;
                 Debug.Log("[DebugOverlay] 覆蓋層:" + (show ? "顯示" : "隱藏"));
@@ -417,11 +447,16 @@ namespace HKGrid.Debugging
             float margin = Screen.height * 0.01f;
             var rect = new Rect(margin, margin, w, h);
 
-            // 半透明背景
-            GUI.Box(rect, GUIContent.none, _bgStyle);
+            // v2.7.7:半透明背景(20% 不透明,使用者要求——可透視遊戲畫面)
+            GUI.Box(rect, GUIContent.none, _logPanelBgStyle);
 
-            // 狀態行(置頂,粗體)
-            var statusRect = new Rect(rect.x + 4, rect.y + 4, rect.width - 8, rect.height - 8);
+            // v2.7.7:面板標題「日誌面板」(置頂;無 emoji——Unity 預設字型無 emoji 字模)
+            float titleH = Mathf.Max(20f, Screen.height * 0.028f);
+            var titleRect = new Rect(rect.x + 6, rect.y + 4, rect.width - 12, titleH);
+            GUI.Label(titleRect, "日誌面板", _logTitleStyle);
+
+            // 狀態行(標題下方,粗體)
+            var statusRect = new Rect(rect.x + 4, rect.y + 4 + titleH, rect.width - 8, rect.height - 8 - titleH);
             string status = "<b>" + _manifestStatus + "</b>\n" +
                             "已載入 " + _loadedChunks + " 塊 / 載入中 " + _loadingChunks + " 塊\n" +
                             "<b>" + _camPosText + "</b>\n" +

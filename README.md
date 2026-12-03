@@ -11,7 +11,7 @@
 
 > 狀態:管線與 App 皆已建置完成。Unity 專案位於 `codebase/unity-project/`,以 Tuanjie
 > `2022.3.61t15` 引擎於本地 Windows 匯出 Xcode 專案,再由 CI 上的 macOS `xcodebuild`
-> 進行未簽署封存。目前版本 `v2.7.6`。詳見 [儲存庫結構](#儲存庫結構)。
+> 進行未簽署封存。目前版本 `v2.7.7`。詳見 [儲存庫結構](#儲存庫結構)。
 
 > **資料來源標註:** 本應用使用香港特別行政區地政總署(Lands Department)
 > 「3D 視覺化地圖(圖幅式模型)」開放資料,五圖幅無縫資料集(6-SE-16D + 17C + 21A + 21B + 22A,
@@ -70,13 +70,15 @@ flowchart LR
   `com.unity.cloud.gltfast`(`GltfImport` + `InstantiateMainSceneAsync` + `Dispose()`)、
   `TimeBudgetPerFrameDeferAgent` 進行影格預算載入,依攝影機半徑空間載入/卸載。
   HK 座標(EPSG:2326 Z-up)正規化至本地原點,並以 −90° X 旋轉至 Y-up。
-  含 **FPS 武器系統**(`FpsWeapon.cs`,v2.7.0+;v2.7.6 現代化 UI/UX):程序化槍+手視模、
-  命中掃描射擊、動態準星(射擊/移動張開)、命中標記動畫 + 命中音、彈藥 HUD + 自動裝填、
-  視模搖晃(sway)+ 後座力 kick、槍口閃光、彈道線、命中火花、程序化槍聲。第一人稱視角(攝影機 = 玩家眼睛)。
+  含 **FPS 武器系統**(`FpsWeapon.cs`,v2.7.0+;v2.7.6 現代化 UI/UX;v2.7.7 高對比 + 命中碰撞效果):程序化槍+手視模、
+  命中掃描射擊(150m)、命中碰撞效果(spark + glow + 閃光燈 + 碎屑)、動態準星(描邊高對比)、
+  命中標記動畫 + 命中音、彈藥 HUD(高對比 + 行動 2.5× 縮放)+ 自動裝填、
+  視模搖晃(sway)+ 後座力 kick、槍口閃光、彈道線、程序化槍聲。第一人稱視角(攝影機 = 玩家眼睛)。
+  啟動時顯示「港版 FPS」(粗體 + 描邊)splash 3 秒後進入載入頁。
 - **Stage C**:iOS Player Settings → Tuanjie 匯出 Xcode 專案 → 未簽署封存 → `.ipa`。
   CI 重建僅需 `GITHUB_TOKEN`(無 Unity 授權、無 Apple 機密)。
 
-### 觸控操作(v2.7.6)
+### 觸控操作(v2.7.7)
 
 | 操作 | 手勢 | 說明 |
 | --- | --- | --- |
@@ -84,7 +86,7 @@ flowchart LR
 | 視角 pan/tilt | 右側單指拖曳 | 與左側搖桿可同時使用 |
 | 縮放 | 雙指捏合 | 優先於視角 |
 | 跳躍 | 右側雙擊(間隔 ≤ 0.3 秒) | 僅地面狀態 + 冷卻結束可跳(單跳,無二段跳) |
-| 射擊 | 左側射擊按鈕長按 | 現代化按鈕(徑向漸層 + 槍圖示 + 按下縮放動畫),位於左側移動搖桿上方;長按連發;彈藥耗盡自動裝填 |
+| 射擊 | 左側射擊按鈕長按 | 現代化按鈕(徑向漸層 + 槍圖示 + 按下縮放動畫),位於左側移動搖桿上方;長按連發;彈藥耗盡自動裝填;行動平台按鈕 2.5× 放大 |
 
 桌面(Editor/Standalone):WASD 移動 + 滑鼠右鍵拖曳視角 + 滾輪縮放(Shift 衝刺)+ SPACE 跳躍 + 左鍵射擊 + R 鍵裝填。
 
@@ -93,7 +95,7 @@ flowchart LR
 ## 管線運作方式
 
 單一工作流程 [`cicd.yml`](.github/workflows/cicd.yml);job 顯示名稱固定為「階段:產物」,
-工作流程名稱不含冒號。**v2.7.6 現況:** `test:sast` 已移除(待 GameCI 重建)、
+工作流程名稱不含冒號。**v2.7.7 現況:** `test:sast` 已移除(待 GameCI 重建)、
 `release:ipa` 已併入 `build:ipa`、`deploy:docs` 已停用(`if: false`,儲存庫私有)——
 僅 `build:ipa` 活躍,直接上傳 `.ipa` 至目標 Release。
 

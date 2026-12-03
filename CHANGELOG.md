@@ -9,6 +9,28 @@
 
 格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/)。
 
+## [v2.7.7] - 2026-12-03
+
+### 修正(HUD 對比 + 命中碰撞效果 + 行動 UI 縮放)+ 新增(啟動 splash)
+
+**背景**:使用者於 v2.7.6 IPA 實測回報三個問題:(1) HUD 文字/背景對比不足,亮背景下文字看不見;(2) 射擊命中物體無可見碰撞效果(子彈憑空消失);(3) 行動平台射擊按擊按鈕、彈藥 HUD、齒輪按鈕過小。另要求啟動時顯示遊戲名稱 splash。
+
+#### 修正
+- **HUD 高對比(`FpsWeapon.cs`)**:彈藥 HUD 背景由 45% 不透明黑改為 82% 不透明深色面板 + 淡藍灰邊框;彈藥數字、副標籤、「裝填中」皆加黑色陰影(`DrawLabelWithShadow`);動態準星 4 臂加黑色描邊(本體色先繪描邊再繪本體);命中標記 X 加黑色描邊。確保在任何背景(天空/白牆/亮紋理)上可讀。
+- **命中碰撞效果(`FpsWeapon.cs`)**:取代舊版隱形 0.05m 小 quad(0.25s)。新 `ImpactFX` 物件池結構:spark(亮白核心 quad,快速縮小)+ glow(橙色光暈 quad,張開 + 淡出)+ PointLight(命中點閃光燈,前 15% 高強度)+ 4 片碎屑(暗橙小方塊,朝法線半球拋飛 + 重力 + 縮減)。`SpawnImpact` + `BuildImpactFX` + `UpdateImpacts` 重寫;`ImpactFX` struct 含 root/spark/glow/light/debris/debrisVel。
+- **射程 300m → 150m(`FpsWeapon.cs`)**:`range` 預設值 300→150(真實香港街區交戰距離)。
+- **行動 UI 2.5× 縮放**:新增 `mobileHudScale=2.5f`(`FpsWeapon`)與 `mobileGearScale=2.5f`(`DebugOverlay`)欄位;`_isMobile`(iOS)時彈藥 HUD、射擊按鈕、齒輪按鈕統一放大 2.5×;Unity Editor/Standalone 維持 1× 不變。`TouchPlayerController` 觸控排除自動讀取放大後的 `FireButtonRect`/`GearButtonRect`。
+- **日誌面板(`DebugOverlay.cs`)**:背景由 65% 不透明改為 20% 不透明(可透視遊戲畫面);新增標題「日誌面板」(粗體置頂;無 emoji——Unity 預設字型無 emoji 字模);狀態/日誌文字下移讓出標題空間。
+
+#### 新增
+- **啟動 splash(`ChunkStreamBootstrapper.cs`)**:Awake 起算 3 秒,OnGUI 顯示全螢幕深色背景 + 「港版 FPS」(粗體 + 描邊)粗體大字 + 「香港 3D 攝影測量飛覽」副標題;splash 期間抑制「載入中」頁(預載入於背景並行,不影響載入進度)。`_splashEndTime`/`SPLASH_DURATION`/`SPLASH_TITLE` 常數;`DrawSplash()` 方法。
+- 新增材質:`_matSpark`(亮白黃高溫核心)、`_matGlow`(橙光暈)、`_matDebris`(暗橙碎屑)於 `FpsWeapon.CreateMaterials`。
+
+#### 變更
+- 同步更新所有使用者面向 Markdown(README、AGENTS、docbase/*、codebase/unity-project/README)至 v2.7.7 + 命中碰撞效果 + 高對比 HUD + 行動 2.5× 縮放 + 啟動 splash。
+
+**結果**:v2.7.7 IPA 於亮背景上 HUD 文字可讀、命中物體產生可見碰撞效果(spark+glow+light+碎屑)、行動平台按鈕/HUD 2.5× 放大、啟動顯示「港版 FPS」(粗體 + 描邊)3 秒。第一人稱視角、`CharacterController` 在攝影機上、l19hybrid 100 分塊資料集、視模搖晃/後座力皆不變。
+
 ## [v2.7.6] - 2026-12-03
 
 ### 修正(IPA 缺失射擊功能 + 射擊按鈕遷移)+ 新增(FPS 現代化 UI/UX)

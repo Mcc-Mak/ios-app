@@ -55,6 +55,13 @@ namespace HKGrid.Streaming
         private float _preloadStartTime;
         private const float PRELOAD_TIMEOUT = 300f; // 5 分鐘逾時安全網
 
+        // v2.7.7: 啟動 splash——顯示「港版 FPS」3 秒,之後才進入「載入中」頁。
+        // Splash 在 Awake 起算,與預載入並行(預載入通常 > 3s,splash 期間不影響載入進度)。
+        // 無 emoji——Unity 預設字型無 emoji 字模;以粗體 + 黑色描邊 + 陰影替代視覺強調。
+        private float _splashEndTime;
+        private const float SPLASH_DURATION = 3f;
+        private const string SPLASH_TITLE = "港版 FPS";
+
         private void Awake()
         {
             if (config == null)
@@ -64,6 +71,10 @@ namespace HKGrid.Streaming
                 return;
             }
             if (camera == null) camera = GetComponent<Camera>();
+
+            // v2.7.7: 啟動 splash 起算(Awake 時刻 + 3 秒)。OnGUI 於此時間前顯示
+            // 「港版 FPS」全螢幕 splash,之後才顯示「載入中」頁(suppresses 載入頁)。
+            _splashEndTime = Time.time + SPLASH_DURATION;
 
             // v2.6.3: 啟動時記錄關鍵設定值,供裝置日誌驗證 IPA 是否套用正確設定。
             // (歷史問題:SetupScene.cs 曾硬編 groundFillEnabled=true 覆寫磁碟 .asset,
@@ -675,6 +686,14 @@ namespace HKGrid.Streaming
         // ════════════════════════════════════════════════════════════════
         private void OnGUI()
         {
+            // v2.7.7: 啟動 splash——前 3 秒顯示「港版 FPS」,抑制「載入中」頁。
+            // 預載入於背景並行進行,splash 期間不影響載入進度。
+            if (Time.time < _splashEndTime)
+            {
+                DrawSplash();
+                return;
+            }
+
             if (!_showLoadingScreen) return;
 
             // 全螢幕深色背景(隱藏分塊彈出)
@@ -717,6 +736,68 @@ namespace HKGrid.Streaming
             GUI.color = new Color(0.30f, 0.62f, 1.0f, 1f);
             GUI.DrawTexture(new Rect(barX, barY, barW * pct, barH), Texture2D.whiteTexture);
             GUI.color = Color.white;
+        }
+
+        // ════════════════════════════════════════════════════════════════
+        // v2.7.7: 啟動 splash(「港版 FPS」全螢幕,3 秒;粗體 + 描邊 + 陰影)
+        // ════════════════════════════════════════════════════════════════
+        private void DrawSplash()
+        {
+            // 全螢幕深色漸層背景(上深下淺,與載入頁一致,無縫銜接)
+            GUI.color = new Color(0.05f, 0.06f, 0.09f, 1f);
+            GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
+            GUI.color = Color.white;
+
+            float titleSize = Mathf.Max(44, Screen.height / 12);
+
+            // 標題樣式——粗體大字
+            var titleStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = titleSize,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter,
+            };
+
+            Rect titleRect = new Rect(0, Screen.height * 0.40f, Screen.width, Screen.height * 0.14f);
+
+            // v2.7.7:描邊效果——先以黑色在 8 方向偏移繪製(描邊),再以白色繪本體
+            // 描邊偏移量隨字級縮放
+            float outlineOff = Mathf.Max(2f, titleSize * 0.04f);
+            titleStyle.normal.textColor = new Color(0f, 0f, 0f, 0.95f);
+            for (int dx = -1; dx <= 1; dx++)
+                for (int dy = -1; dy <= 1; dy++)
+                    if (dx != 0 || dy != 0)
+                        GUI.Label(new Rect(titleRect.x + dx * outlineOff, titleRect.y + dy * outlineOff,
+                                           titleRect.width, titleRect.height), SPLASH_TITLE, titleStyle);
+
+            // 本體(亮白)
+            titleStyle.normal.textColor = Color.white;
+            GUI.Label(titleRect, SPLASH_TITLE, titleStyle);
+
+            // 標題下方強調線(亮藍色橫條)
+            float lineW = Screen.width * 0.22f;
+            float lineH = Mathf.Max(3f, Screen.height * 0.006f);
+            float lineX = (Screen.width - lineW) * 0.5f;
+            float lineY = Screen.height * 0.55f;
+            GUI.color = new Color(0.30f, 0.62f, 1.0f, 0.9f);
+            GUI.DrawTexture(new Rect(lineX, lineY, lineW, lineH), Texture2D.whiteTexture);
+            GUI.color = Color.white;
+
+            // 副標題——標語(灰藍色 + 黑色陰影)
+            var subStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = Mathf.Max(14, Screen.height / 42),
+                alignment = TextAnchor.MiddleCenter,
+            };
+            Rect subRect = new Rect(0, Screen.height * 0.58f, Screen.width, Screen.height * 0.05f);
+
+            // 副標題陰影
+            subStyle.normal.textColor = new Color(0f, 0f, 0f, 0.8f);
+            GUI.Label(new Rect(subRect.x + 1.5f, subRect.y + 1.5f, subRect.width, subRect.height),
+                      "香港 3D 攝影測量飛覽", subStyle);
+            // 副標題本體
+            subStyle.normal.textColor = new Color(0.72f, 0.80f, 0.92f, 1f);
+            GUI.Label(subRect, "香港 3D 攝影測量飛覽", subStyle);
         }
 
         private void OnDestroy()

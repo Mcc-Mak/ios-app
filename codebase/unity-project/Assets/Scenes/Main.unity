@@ -430,20 +430,48 @@ MonoBehaviour:
   muzzleFlashFrames: 2
   tracerDuration: 0.05
   impactDuration: 0.25
+  magazineSize: 30
+  reloadTime: 1.5
+  lowAmmoThreshold: 0.3
   viewmodelPosition: {x: 0.18, y: -0.16, z: 0.35}
   viewmodelRotation: {x: 0, y: 0, z: 0}
   bobAmplitude: 0.008
   bobFrequency: 10
   idleSwayAmplitude: 0.004
+  swayRotAmount: 0.8
+  swayPosAmount: 0.0012
+  swaySmooth: 10
+  recoilCamKick: 3
+  recoilVmKickBack: 0.04
+  recoilVmKickUp: 0.03
+  recoilVmKickPitch: 6
+  recoilRecoverSpeed: 10
+  recoilYawJitter: 0.6
   crosshairSize: 18
   crosshairGap: 5
+  crosshairMaxGap: 28
   crosshairThickness: 3
   crosshairColor: {r: 0.8, g: 1, b: 0.8, a: 0.95}
   crosshairHitColor: {r: 1, g: 0.35, b: 0.35, a: 0.98}
+  crosshairBloomPerShot: 6
+  crosshairBloomPerSpeed: 0.5
+  crosshairBloomRecover: 12
+  hitMarkerDuration: 0.25
+  hitMarkerPopScale: 1.5
+  hitMarkerColor: {r: 1, g: 0.85, b: 0.3, a: 1}
   fireButtonSize: 90
   fireButtonMargin: 20
+  fireButtonOnLeft: 1
+  fireButtonVerticalCenter: 0.5
+  fireButtonPressScale: 0.9
+  fireButtonScaleSmooth: 18
+  fireButtonColor: {r: 0.18, g: 0.22, b: 0.28, a: 0.85}
+  fireButtonEdgeColor: {r: 0.45, g: 0.55, b: 0.65, a: 0.9}
+  fireButtonPressedColor: {r: 1, g: 0.45, b: 0.25, a: 0.9}
+  fireButtonGlowColor: {r: 1, g: 0.5, b: 0.3, a: 0.35}
   customGunshotClip: {fileID: 0}
   gunshotVolume: 0.9
+  hitSoundVolume: 0.5
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
