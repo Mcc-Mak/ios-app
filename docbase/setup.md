@@ -32,8 +32,8 @@ gh auth login
 
 在 GitHub 上對 `Mcc-Mak/ios-app` 做兩項設定（只需一次）：
 
-1. **Settings → Pages → Source = GitHub Actions**（不要選 branch）。Pages 才能由 `deploy:docs` 部署到 https://mcc-mak.github.io/ios-app/。
-2. **Settings → Actions → General → Workflow permissions = Read and write**。讓 `build:ipa` 能建立/上傳 Release、`deploy:docs` 能部署 Pages。
+1. **Settings → Pages → Source = GitHub Actions**（不要選 branch）。Pages 才能由 `deploy:docs` 部署到 https://mcc-mak.github.io/ios-app/。**注意：** `deploy:docs` 目前已停用（`if: false`——儲存庫改為私有，GitHub Pages 需付費方案）；以下 Pages 相關設定為原設計，供未來重新啟用參考。
+2. **Settings → Actions → General → Workflow permissions = Read and write**。讓 `build:ipa` 能建立/上傳 Release；`deploy:docs` 重新啟用時亦能部署 Pages。
 
 此 pipeline 僅使用內建 `GITHUB_TOKEN`，無需新增任何 Apple 機密。`build:ipa` 採預先匯出 Xcode 專案模式，CI 內不跑 Unity，故亦不需要 `UNITY_LICENSE` secret。
 
@@ -94,8 +94,8 @@ python3 -m http.server 8000
 發行經 `workflow_dispatch` 觸發（指定 `release_tag`，semver `v*`）：
 
 1. 先以本機 Windows + Tuanjie 匯出 Xcode 專案（`export_xcode_project.ps1 -ChunksSource <dir>`），打包上傳至 `xcode-export-*` Release。
-2. 於 GitHub Actions → `cicd.yml` → **Run workflow**，輸入 `release_tag`（如 `v2.2.18`）。
+2. 於 GitHub Actions → `cicd.yml` → **Run workflow**，輸入 `release_tag`（如 `v2.7.4`）。
 
-`build:ipa` 會下載預先匯出的 Xcode 專案、以 `XCODEBUILD_ONLY=1` 模式執行 `build_unity_ipa.sh` 進行未簽署封存，建立/更新目標 Release 並上傳 `.ipa` + `.dSYM.zip` + `manifest.json`，最後 `deploy:docs`（`needs: build` + `if: always()`）重新產生 `apps.json` 並部署入口網站。
+`build:ipa` 會下載預先匯出的 Xcode 專案、以 `XCODEBUILD_ONLY=1` 模式執行 `build_unity_ipa.sh` 進行未簽署封存，建立/更新目標 Release 並上傳 `.ipa` + `.dSYM.zip` + `manifest.json`。`deploy:docs`（原為 `needs: build` + `if: always()`）目前已停用（`if: false`——儲存庫私有），故不會重新產生 `apps.json` 或部署入口網站；IPA 直接由 GitHub Releases 下載。
 
 相關檔案：`../codebase/scripts/build_unity_ipa.sh`、`../codebase/scripts/export_xcode_project.ps1`、`../codebase/scripts/generate_apps_json.sh`、`../.github/workflows/cicd.yml`。

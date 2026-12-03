@@ -44,7 +44,7 @@ flowchart LR
 |------|------|------|
 | `GITHUB_REPOSITORY` | 是 | `owner/repo` |
 | `GITHUB_TOKEN` | 是 | 內建 token，查詢 Release asset |
-| `APP_CONFIG` | 否 | 指向 `app.config.json`；腳本預設 `app.config.json`，`deploy:docs` 會傳入 `codebase/app.config.json` |
+| `APP_CONFIG` | 否 | 指向 `app.config.json`；腳本預設 `app.config.json`，`deploy:docs` 會傳入 `codebase/app.config.json`（`deploy:docs` 已停用時則由手動調用傳入） |
 
 用法：`generate_apps_json.sh [output_path] [config_path]`；需 `gh` + `jq`（`GH_TOKEN` 或 `GITHUB_TOKEN`）。
 
@@ -53,7 +53,7 @@ flowchart LR
 | Job（`cicd.yml`） | 觸發 | Runner |
 |----------|------|--------|
 | `build:ipa` | **僅 `workflow_dispatch`**（指定 `release_tag`）；下載 `xcode-export-*` Release 的預先匯出 Xcode 專案，`XCODEBUILD_ONLY=1` 模式執行 `xcodebuild`，並直接上傳資產至目標 Release | `macos-latest` |
-| `deploy:docs` | `push` / `pull_request` / 每日排程 / `workflow_dispatch`；`needs: build` + `if: always()`（build 為 `skipped` 時仍部署） | `ubuntu-latest` |
+| ~~`deploy:docs`~~ | **已停用**（`if: false`，儲存庫 private，GitHub Pages 需付費方案）。原觸發:`push` / `pull_request` / 每日排程 / `workflow_dispatch`；`needs: build` + `if: always()`（build 為 `skipped` 時仍部署） | ~~`ubuntu-latest`~~ |
 | ~~`test:sast`~~ | **已移除**（原始 Swift 測試 + CodeQL Swift 隨 Swift 專案刪除；待 Stage C GameCI 重建） | — |
 | ~~`release:ipa`~~ | **已併入 `build:ipa`** | — |
 | Dependabot | 每週一（僅 `github-actions`） | n/a |

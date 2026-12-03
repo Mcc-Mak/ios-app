@@ -16,7 +16,11 @@ flowchart LR
   subgraph 貢獻者["貢獻者"]
     US6["US-6 PR 跑 CI"]
   end
+  subgraph 玩家["玩家"]
+    US7["US-7 FPS 射擊飛覽"]
+  end
   US4 --> release["cicd.yml / build:ipa（含發行）"]
+  US7 --> app["港版 FPS App"]
   US6 --> ci["cicd.yml / build:ipa"]
   US5 --> health["cicd.yml / 每日排程"]
   US1 --> ipa["Release .ipa"]
@@ -42,14 +46,20 @@ flowchart LR
 
 ### US-4：以 workflow_dispatch 觸發發行
 作為維護者，我想要以 `workflow_dispatch` 指定 `release_tag` 自動建置並發行，以便無手動步驟地交付新版。
-- **驗收條件**：`../.github/workflows/cicd.yml` 的 `build:ipa`（已併入 `release:ipa`）建立/更新 Release，附掛 `.ipa` + `.dSYM.zip` + `manifest.json`；同一次執行的 `deploy:docs` 重建饋流。
+- **驗收條件**：`../.github/workflows/cicd.yml` 的 `build:ipa`（已併入 `release:ipa`）建立/更新 Release，附掛 `.ipa` + `.dSYM.zip` + `manifest.json`。（註：`deploy:docs` 目前 `if: false` 停用，repo 為私有，饋流不自動重建。）
 
 ### US-5：監控 pipeline 健康
 作為維護者，我想要每日自動檢查，以便及早發現 runner/Xcode 漂移。
-- **驗收條件**：`../.github/workflows/cicd.yml` 的每日排程於 `main` 執行 `deploy:docs`；失敗時通知。（`test:sast` 已移除，待 Stage C GameCI 重建。）
+- **驗收條件**：`../.github/workflows/cicd.yml` 的每日排程於 `main` 執行（註：`deploy:docs` 目前 `if: false` 停用，repo 為私有）；失敗時通知。（`test:sast` 已移除，待 Stage C GameCI 重建。）
 
 ## 角色：貢獻者
 
 ### US-6：在 PR 上跑 CI
 作為貢獻者，我想要對 PR 自動執行未簽署建置與文件部署，以便在合併前驗證變更。
-- **驗收條件**：`../.github/workflows/cicd.yml` 於 PR 到 `main` 觸發 `deploy:docs`（`build:ipa` 僅 `workflow_dispatch`）；回報 Pages 部署結果。（測試 job 待 Stage C 重建。）
+- **驗收條件**：`../.github/workflows/cicd.yml` 於 PR 到 `main` 觸發 `deploy:docs`（`build:ipa` 僅 `workflow_dispatch`）。（註：`deploy:docs` 目前 `if: false` 停用，repo 為私有。）回報 Pages 部署結果。（測試 job 待 Stage C 重建。）
+
+## 角色：玩家
+
+### US-7：FPS 射擊飛覽香港 3D 模型
+作為玩家，我想要在飛覽香港真實攝影測量 3D 模型時持槍射擊，以增加互動趣味性與沉浸感。
+- **驗收條件**：第一人稱視角下，畫面顯示程序化槍+手視模；觸控射擊按鈕可發射命中掃描（300m raycast）；準星命中時變色並顯示命中標記；射擊產生槍口閃光、彈道線、命中火花與程序化槍聲；射擊按鈕與移動/視角觸控互不干擾。

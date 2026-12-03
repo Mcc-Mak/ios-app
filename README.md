@@ -2,21 +2,21 @@
 
 # ios-app
 
-**香港實景飛覽 App(HKGrid)** —— 以 Tuanjie(Unity)引擎 + glTFast 在 iPhone 上呈現
+**港版 FPS** —— 以 Tuanjie(Unity)引擎 + glTFast 在 iPhone 上呈現
 香港地政總署 CSDI 開放資料的真實攝影測量 3D 網格(非程序化、非猜測),攝影機以貼地巡航
-方式瀏覽九龍城區。地形資料來源可插拔。
+方式瀏覽九龍城區,並含第一人稱射擊(FPS)武器系統。地形資料來源可插拔。
 
 以**免費 Apple ID 側載**方式散布 —— 無需付費 Apple 開發者計畫、無需憑證、無需描述檔、無需 TestFlight。
-版本由零成本 GitHub Actions 管線建置,並以 GitHub Release 與 GitHub Pages 上的 AltStore/SideStore
-來源饋流發布。
+版本由零成本 GitHub Actions 管線建置,並以 GitHub Release 發布。
 
 > 狀態:管線與 App 皆已建置完成。Unity 專案位於 `codebase/unity-project/`,以 Tuanjie
 > `2022.3.61t15` 引擎於本地 Windows 匯出 Xcode 專案,再由 CI 上的 macOS `xcodebuild`
-> 進行未簽署封存。詳見 [儲存庫結構](#儲存庫結構)。
+> 進行未簽署封存。目前版本 `v2.7.4`。詳見 [儲存庫結構](#儲存庫結構)。
 
 > **資料來源標註:** 本應用使用香港特別行政區地政總署(Lands Department)
-> 「3D 視覺化地圖(圖幅式模型)」開放資料,圖幅 `11-NW-15B`(九龍城區)。資料以開放授權提供,
-> 使用時須標註「© 香港特別行政區地政總署 / Government of the Hong Kong SAR」。
+> 「3D 視覺化地圖(圖幅式模型)」開放資料,五圖幅無縫資料集(6-SE-16D + 17C + 21A + 21B + 22A,
+> LOD l19hybrid)。資料以開放授權提供,使用時須標註
+> 「© 香港特別行政區地政總署 / Government of the Hong Kong SAR」。
 
 ---
 
@@ -51,9 +51,9 @@
 ```mermaid
 flowchart LR
   osgb["CSDI OSGB 攝影測量<br/>1.8 GB"] --> A["Stage A:轉換器<br/>codebase/converter/<br/>Python + osgconv + trimesh"]
-  A --> glb["分塊 GLB<br/>20 個,~22 MB<br/>保留紋理 + UV"]
-  glb --> B["Stage B:Unity 執行期<br/>codebase/unity-project/Assets/Scripts/<br/>glTFast 串流載入"]
-  B --> scene["Unity 場景<br/>ChunkStreamBootstrapper<br/>TouchPlayerController"]
+  A --> glb["分塊 GLB<br/>100 個,~725 MB<br/>保留紋理 + UV"]
+  glb --> B["Stage B:Unity 執行期<br/>codebase/unity-project/Assets/Scripts/<br/>glTFast 串流載入 + FPS 武器系統"]
+  B --> scene["Unity 場景<br/>ChunkStreamBootstrapper<br/>TouchPlayerController + FpsWeapon"]
   scene --> C["Stage C:iOS 建置<br/>Tuanjie 匯出 Xcode →<br/>CI macOS xcodebuild 未簽署封存"]
   C --> ipa["未簽署 IPA<br/>港版FPS-X.X.X.ipa"]
   ipa --> user["iPhone<br/>AltStore / SideStore / Sideloadly"]
@@ -70,10 +70,12 @@ flowchart LR
   `com.unity.cloud.gltfast`(`GltfImport` + `InstantiateMainSceneAsync` + `Dispose()`)、
   `TimeBudgetPerFrameDeferAgent` 進行影格預算載入,依攝影機半徑空間載入/卸載。
   HK 座標(EPSG:2326 Z-up)正規化至本地原點,並以 −90° X 旋轉至 Y-up。
+  含 **FPS 武器系統**(`FpsWeapon.cs`,v2.7.0+):程序化槍+手視模、命中掃描射擊、
+  準星、槍口閃光、彈道線、命中火花、程序化槍聲。第一人稱視角(攝影機 = 玩家眼睛)。
 - **Stage C**:iOS Player Settings → Tuanjie 匯出 Xcode 專案 → 未簽署封存 → `.ipa`。
   CI 重建僅需 `GITHUB_TOKEN`(無 Unity 授權、無 Apple 機密)。
 
-### 觸控操作(v2.2.18)
+### 觸控操作(v2.7.4)
 
 | 操作 | 手勢 | 說明 |
 | --- | --- | --- |
@@ -81,35 +83,35 @@ flowchart LR
 | 視角 pan/tilt | 右側單指拖曳 | 與左側搖桿可同時使用 |
 | 縮放 | 雙指捏合 | 優先於視角 |
 | 跳躍 | 右側雙擊(間隔 ≤ 0.3 秒) | 僅地面狀態 + 冷卻結束可跳(單跳,無二段跳) |
+| 射擊 | 右下角射擊按鈕單指點擊 | FPS 武器系統(v2.7.0+);按住可連發;觸控區域排除視角手勢 |
 
-桌面(Editor/Standalone):WASD 移動 + 滑鼠右鍵拖曳視角 + 滾輪縮放(Shift 衝刺)+ SPACE 跳躍。
+桌面(Editor/Standalone):WASD 移動 + 滑鼠右鍵拖曳視角 + 滾輪縮放(Shift 衝刺)+ SPACE 跳躍 + 左鍵射擊。
 
 ---
 
 ## 管線運作方式
 
-單一工作流程 [`cicd.yml`](.github/workflows/cicd.yml),四個 job 依序執行;
-job 顯示名稱固定為「階段:產物」,工作流程名稱不含冒號。
+單一工作流程 [`cicd.yml`](.github/workflows/cicd.yml);job 顯示名稱固定為「階段:產物」,
+工作流程名稱不含冒號。**v2.7.4 現況:** `test:sast` 已移除(待 GameCI 重建)、
+`release:ipa` 已併入 `build:ipa`、`deploy:docs` 已停用(`if: false`,儲存庫私有)——
+僅 `build:ipa` 活躍,直接上傳 `.ipa` 至目標 Release。
 
 ```mermaid
 flowchart TD
-  ev["push / PR / 標籤 v* / 每日排程 / 手動"] --> test["test:sast<br/>(停用中)"]
-  test -.需要.-> build["build:ipa<br/>未簽署 IPA + dSYM + manifest<br/>(僅 workflow_dispatch)"]
+  ev["push / PR / 標籤 v* / 每日排程 / 手動"] -.觸發.-> build["build:ipa<br/>未簽署 IPA + dSYM + manifest<br/>(僅 workflow_dispatch 實際建置)"]
   build --> art[("Actions 成品<br/>unsigned-ipa / dsym")]
-  build -->|"僅 v* 標籤"| rel["release:ipa<br/>建立 GitHub Release"]
-  rel --> ghrel[("Release 資產<br/>.ipa / .dSYM.zip / manifest.json")]
-  rel --> deploy["deploy:docs<br/>產生 apps.json + 部署 Pages"]
-  deploy --> site[("GitHub Pages<br/>入口網站 + apps.json")]
-  site --> user["iPhone<br/>AltStore / SideStore / Sideloadly / Xcode"]
+  build -->|"上傳至 release_tag Release"| ghrel[("Release 資產<br/>.ipa / .dSYM.zip / manifest.json")]
+  ghrel --> user["iPhone<br/>AltStore / SideStore / Sideloadly / Xcode"]
+  deploy["deploy:docs<br/>(已停用 if:false)"] -.待 Pages 付費方案重新啟用.-> site[("GitHub Pages<br/>入口網站 + apps.json")]
 ```
 
 | 階段 | Job | 觸發條件 | 產出 |
 | --- | --- | --- | --- |
-| 1. 測試 + SAST | `test:sast` | (停用中,待 GameCI 重建) | — |
+| 1. 測試 + SAST | `test:sast` | (已移除,待 GameCI 重建) | — |
 | 2. 建置(未簽署 IPA) | [`build:ipa`](.github/workflows/cicd.yml) | 僅 `workflow_dispatch` 手動觸發 | `<App>-<Ver>.ipa`、`manifest.json`、`.dSYM.zip` |
 | 3. 上傳成品 | `build:ipa` | 同上 | Actions 成品:`unsigned-ipa`、`dsym` |
-| 4. 發行版本 | [`release:ipa`](.github/workflows/cicd.yml) | 標籤 `v*` | GitHub Release(附 `.ipa` + `.dSYM.zip` + `manifest.json`) |
-| 5. Pages 入口與饋流 | [`deploy:docs`](.github/workflows/cicd.yml) | push 至 `main`、標籤發行後、手動 | 入口網站 + 自動更新的 `apps.json` |
+| 4. 發行版本 | `build:ipa`(含 release 上傳) | `workflow_dispatch` 指定 `release_tag` | GitHub Release(附 `.ipa` + `.dSYM.zip` + `manifest.json`) |
+| 5. Pages 入口與饋流 | [`deploy:docs`](.github/workflows/cicd.yml) | (已停用 `if: false`)——儲存庫私有,Pages 需付費方案 | — |
 | 6. 監控 | 每日排程 + [`dependabot.yml`](.github/dependabot.yml) | 排程 / 每週 | 相依性 PR |
 
 > **`build:ipa` 不會自動執行** —— 僅在 Actions 頁面以 *Run workflow* 手動觸發
@@ -119,12 +121,12 @@ flowchart TD
 
 所有 job 僅使用內建 `GITHUB_TOKEN` —— **零 Apple 機密、零 Unity 授權**需設定。每次 `xcodebuild`
 皆以 `CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" CODE_SIGN_ENTITLEMENTS=""` 執行。
-權限下放到各 job:`contents: write` 僅 `release:ipa`、
-`pages: write` + `id-token: write` + `actions: read` 僅 `deploy:docs`。
+權限下放到各 job:`contents: write` 僅 `build:ipa`(上傳至 Release)、
+`pages: write` + `id-token: write` + `actions: read` 僅 `deploy:docs`(目前已停用)。
 
 ### 建置與打包邏輯
 
-[`codebase/scripts/build_unsigned_ipa.sh`](codebase/scripts/build_unsigned_ipa.sh) 會
+[`codebase/scripts/build_unity_ipa.sh`](codebase/scripts/build_unity_ipa.sh) 會
 自動探索 `.xcodeproj`/`.xcworkspace` 與 scheme(找到多個則立即失敗),以 Release 模式
 未簽署封存,並打包成正確的 IPA(`Payload/<App>.app` 位於 zip 根目錄)。App 名稱與版本
 讀取自已建置的 `Info.plist`(`CFBundleName` / `CFBundleShortVersionString`)—— 絕不寫死。
@@ -148,55 +150,53 @@ iOS IL2CPP engine code stripping 會移除經 `Shader.Find()` 動態查詢的著
 
 ## 如何觸發建置
 
-- **push 至 `main` 或開 PR:** 僅 `deploy:docs` 更新入口網站(`build:ipa` 不自動執行)。
-- **發行版本:** push 語意化版本標籤 —— `git tag v1.3.0 && git push origin v1.3.0`。
-  `release:ipa` 會建立附說明 + `.ipa` + `.dSYM.zip` + `manifest.json` 的 GitHub Release,
-  接著 `deploy:docs` 重新產生 `apps.json`,版本即出現在入口網站。
+- **push 至 `main` 或開 PR:** 工作流程觸發但 `build:ipa` 不自動執行,`deploy:docs` 已停用——
+  push 主要用於原始碼版本控制。
+- **發行版本:** 以 `workflow_dispatch` 手動觸發 `build:ipa`,指定 `release_tag=vX.X.X`。
+  `build:ipa` 建置後直接上傳 `.ipa` + `.dSYM.zip` + `manifest.json` 至該 Release。
 - **建置 IPA(完整流程):**
   1. 本地 Windows 以 Tuanjie 匯出 Xcode 專案(執行 `codebase/scripts/export_xcode_project.ps1`,
-     指定 `-ChunksSource` 為 20MB 分塊目錄)。
-  2. 將匯出的 Xcode 專案 ZIP 上傳至 `xcode-export-vX.X.X` Release。
-  3. Actions → 零機密 iOS 管線 → *Run workflow*,指定 `xcode_export_tag=xcode-export-vX.X.X`、
+     指定 `-ChunksSource` 為分塊目錄)。
+  2. 將匯出的 Xcode 專案 tarball 上傳至 `xcode-export-vX.X.X` Release。
+  3. Actions → iOS 管線 → *Run workflow*,指定 `xcode_export_tag=xcode-export-vX.X.X`、
      `release_tag=vX.X.X`(僅在欲發行時)。
-- **入口網站:** `main` 的 push 或手動執行都會重新部署 `codebase/site/` 並更新饋流。
+- **入口網站:** `deploy:docs` 已停用(儲存庫私有,Pages 需付費方案)。IPA 直接由 GitHub Releases 下載。
 - **每日健康檢查:** 排程執行,及早發現 runner / Xcode 漂移。
-- **手動:** Actions → 零機密 iOS 管線 → *Run workflow*。
+- **手動:** Actions → iOS 管線 → *Run workflow*。
 
 ### 一次性儲存庫設定
 
-1. **Pages 來源:** Settings → Pages → *Build and deployment* →
-   **Source: GitHub Actions**(非分支)。否則 `deploy:docs` 會失敗。
-2. **工作流程權限:** Settings → Actions → General → *Workflow permissions* →
-   **Read and write**(讓 `release:ipa` 能建立發行版本、`deploy:docs` 能部署 Pages)。
+1. **工作流程權限:** Settings → Actions → General → *Workflow permissions* →
+   **Read and write**(讓 `build:ipa` 能上傳資產至 Release、未來重新啟用 `deploy:docs` 時能部署 Pages)。
    權杖仍為儲存庫範圍且免費。
-3. **第一個發行版本:** push 一個 `v*` 標籤即可發布;在那之前 `apps.json` 的 `apps`
-   會是空陣列(入口網站會顯示說明並連到 `releases/latest`)。
+2. **第一個發行版本:** 以 `workflow_dispatch` 觸發 `build:ipa` 並指定 `release_tag=vX.X.X`;
+   在那之前 `apps.json` 的 `apps` 會是空陣列(入口網站會顯示說明並連到 `releases/latest`)。
+3. **Pages(目前停用):** 儲存庫已改為私有,GitHub Pages 需付費方案,`deploy:docs` 以 `if: false` 停用。
+   未來若改回公開或啟用付費 Pages,設定 Source: GitHub Actions(非分支)即可重新啟用。
 
 ---
 
-## 在 iPhone 上安上安裝
+## 在 iPhone 上安裝
 
-擇一方式。所有方式皆使用**免費 Apple ID** 並安裝你掌控的未簽署 IPA。入口網站
-<https://mcc-mak.github.io/ios-app/> 也列出下列每種方式的完整步驟,以及 7 天憑證常見問題。
+擇一方式。所有方式皆使用**免費 Apple ID** 並安裝你掌控的未簽署 IPA。IPA 直接由
+GitHub Releases 下載(`deploy:docs` 已停用,入口網站目前未部署)。
 
 ### 哪裡下載 IPA
 
 | 位置 | 連結 | 特性 |
 | --- | --- | --- |
-| **GitHub Releases(建議)** | <https://github.com/Mcc-Mak/ios-app/releases/latest> | 永久連結、免登入;`apps.json` 與入口網站都指向這裡 |
-| 入口網站下載鈕 | <https://mcc-mak.github.io/ios-app/> | 由 `apps.json` 顯示版本、大小、日期 |
+| **GitHub Releases(建議)** | <https://github.com/Mcc-Mak/ios-app/releases/latest> | 永久連結、免登入;`apps.json` 饋流指向這裡 |
 | Actions 成品 | Actions → `build:ipa` → `unsigned-ipa` | 暫時性、需登入 GitHub、保留 30 天 |
 
-> 入口網站若顯示「尚無發行版本」,代表儲存庫**還沒有任何 `v*` Release**。CI 的 Actions
-> 成品不會寫入 `apps.json`;推送一個版本標籤(`git tag v1.3.0 && git push origin v1.3.0`)
-> 後,`release:ipa` 建立 Release、`deploy:docs` 重新產生饋流,版本就會出現。
+> 若 Releases 列表為空,代表儲存庫**還沒有任何 `v*` Release**。CI 的 Actions 成品不會
+> 出現在 Releases;需以 `workflow_dispatch` 觸發 `build:ipa` 並指定 `release_tag` 來建立
+> 發行版本後,`.ipa` 才會出現供下載。
 
 參見[7 天更新週期](#7-天免費-apple-id-憑證更新週期)。
 
 ### 透過 Sideloadly 側載
 
-1. 從[發行版本頁面](https://github.com/Mcc-Mak/ios-app/releases)或
-   [入口網站](https://mcc-mak.github.io/ios-app/)下載最新 `.ipa`。
+1. 從[發行版本頁面](https://github.com/Mcc-Mak/ios-app/releases)下載最新 `.ipa`。
 2. 在 Mac/PC 安裝 [Sideloadly](https://sideloadly.io/)。
 3. 以 USB 連接 iPhone,開啟 Sideloadly,輸入你的**免費 Apple ID**。
 4. 拖入 `.ipa` 並點擊 **Start**。在裝置上核准開發者描述檔:設定 → 一般 →
@@ -207,11 +207,14 @@ iOS IL2CPP engine code stripping 會移除經 `Shader.Find()` 動態查詢的著
 
 1. 安裝 [AltStore](https://altstore.io/)(需 Mac/PC 配套應用)或
    [SideStore](https://sidestore.io/)(無線,設定後不需配套 PC)。
-2. 加入來源饍流:**設定 → 來源 → 點擊「+」→ 貼上:**
+2. 加入來源饋流:**設定 → 來源 → 點擊「+」→ 貼上:**
 
    ```
    https://mcc-mak.github.io/ios-app/apps.json
    ```
+
+   > 註:`apps.json` 饋流由 `deploy:docs` 產生,該 job 目前已停用(儲存庫私有,Pages 需付費)。
+   > 饋流重新啟用前,請直接從 GitHub Releases 下載 `.ipa` 並以 Sideloadly 側載。
 
 3. App 會出現在來源下。點擊 **Install**,再點 **Refresh**(於裝置上使用免費 Apple ID)。
 4. AltStore/SideStore 在背景執行時會自動更新 7 天憑證(AltStore 需與配套應用同一 Wi-Fi;
@@ -224,7 +227,7 @@ iOS IL2CPP engine code stripping 會移除經 `Shader.Find()` 動態查詢的著
 
 - **AltStore/SideStore:** 在 7 天到期前更新 App(手動或背景自動)—— 即以新憑證重新簽署。
 - **Sideloadly:** 7 天內重新執行側載步驟。
-- 管線的 Release + `apps.json` 饋流存在,是為了讓你隨時能取得最新 `.ipa` 重新側載/更新 ——
+- 管線的 Release 存在,是為了讓你隨時能取得最新 `.ipa` 重新側載/更新 ——
   無需手動處理檔案,CI 中也無任何長期簽署假設。
 
 每台裝置最多 **3 個 App**,每個免費 Apple ID 每 7 天最多 **10 個 App ID**。
@@ -235,29 +238,28 @@ iOS IL2CPP engine code stripping 會移除經 `Shader.Find()` 動態查詢的著
 
 ```
 .github/
-  workflows/        cicd.yml(單一工作流程:test:sast → build:ipa → release:ipa → deploy:docs)
+  workflows/        cicd.yml(單一工作流程:test:sast[已移除] → build:ipa → deploy:docs[已停用])
   dependabot.yml    github-actions 相依性更新
 codebase/           所有實作成品
   converter/        Stage A:OSGB → 分塊 GLB 轉換器(Python)
     convert_osgb_to_chunks.py   osgconv → trimesh → GLB
-    decimate_glb.py             重新簡化分塊(--textured 保留紋理模式)
+    decimate_glb.py             重新簡化分塊(預設平面色 / --textured 保留紋理模式)
     validate_chunks.py          硬性大小閘道
   scripts/
-    build_unsigned_ipa.sh        確定性未簽署建置 + IPA 打包
+    build_unity_ipa.sh           確定性未簽署建置 + IPA 打包(三模式)
     generate_apps_json.sh        從最新發行版本產生 AltStore/SideStore 饋流
     export_xcode_project.ps1     本地 Windows Tuanjie 匯出 Xcode 專案
-  site/             靜態 Pages 入口網站(index.html、style.css、apps.json)
+  site/             靜態 Pages 入口網站(index.html、style.css、apps.json;目前未部署)
   unity-project/    Stage B/C:Unity 專案(Tuanjie 2022.3.61t15)
     Assets/
       Scripts/      ChunkManifest / ChunkStreamer / ChunkStreamBootstrapper /
-                   TouchPlayerController / FlyCameraController / DebugOverlay
-      Editor/      BuildIOS.cs(著色器 stripping 防護)
+                   TouchPlayerController / FpsWeapon / DebugOverlay
+      Editor/      BuildIOS.cs(著色器 stripping 防護)、SetupScene.cs
       StreamingAssets/Chunks/   分塊資料(manifest.json + *.glb,建置產物,gitignored)
       link.xml     IL2CPP managed 組件保留
   app.config.json   饋流層級中繼資料(名稱、bundle ID、描述…)
-  .swiftlint.yml    SwiftLint 設定(歷史保留)
 docbase/            專案文件(繁體中文)
-AGENTS.md           OpenCode 代理人指引
+AGENTS.md           OpenCode 代理人指引(繁體中文)
 CHANGELOG.md        語意化版本變更記錄
 README.md
 ```

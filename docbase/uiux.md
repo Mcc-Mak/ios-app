@@ -15,6 +15,8 @@ flowchart LR
 
 ## (a) GitHub Pages 入口網站
 
+> **目前狀態：** `deploy:docs` 已停用（`if: false`——儲存庫改為私有，GitHub Pages 需付費方案）。入口網站與 `apps.json` 饋流暫未部署；IPA 直接由 GitHub Releases 下載。以下為原始設計，供未來重新啟用參考。
+
 檔案：`../codebase/site/index.html` + `style.css`。無後端；client-side `fetch('apps.json')` 渲染最新版本。
 
 ### 版面
@@ -26,7 +28,7 @@ block-beta
   install["下載卡片:最新版本 / 大小·日期 / [下載 .ipa] / [所有發行版本]"]
   methods["安裝方式:AltStore / SideStore / Sideloadly / Xcode / Actions 成品(完整步驟)"]
   faq["常見問題:空饋流、未信任開發者、7 天憑證、數量限制"]
-  pipeline["管線:build:ipa（workflow_dispatch）→ deploy:docs"]
+  pipeline["管線:build:ipa（workflow_dispatch）→ deploy:docs（已停用 if:false）"]
   footer["footer:所有發行版本 · 原始碼 · MIT"]
   header --> install --> methods --> faq --> pipeline --> footer
 ```

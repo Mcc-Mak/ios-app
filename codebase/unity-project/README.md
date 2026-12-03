@@ -1,11 +1,12 @@
-# Stage B/C:Unity 6 LTS 分塊串流器與 iOS 建置
+# Stage B/C:Tuanjie 分塊串流器與 iOS 建置
 
-此目錄為 Unity 6 LTS 專案根目錄。**目前為鷹架(scaffold)**:C# 腳本與套件清單已就位,但未經 Unity 編譯驗證。需先安裝 Unity 6 LTS + iOS Build Support,再以此目錄建立專案。
+此目錄為 Tuanjie 2022.3.61t15 專案根目錄。C# 腳本與套件清單已就位,並已於本機 Tuanjie
+匯出 Xcode 專案 + CI macOS `xcodebuild` 未簽署封存驗證通過。目前版本 `v2.7.4`。
 
 ```mermaid
 flowchart TD
   A["Stage A 輸出<br/>chunks/*.glb + manifest.json"] -->|複製到| B["Assets/StreamingAssets/Chunks/"]
-  B --> C["ChunkStreamBootstrapper<br/>載入 manifest + 建立 ChunkStreamer"]
+  B --> C["ChunkStreamBootstrapper<br/>載入 manifest + 建立 ChunkStreamer<br/>+ 自動掛載 FpsWeapon"]
   C --> D["ChunkStreamer<br/>依攝影機半徑逐塊載入/卸載 .glb"]
   D -->|"GltfImport.Load +<br/>InstantiateMainSceneAsync"| E["com.unity.cloud.gltfast<br/>TimeBudgetPerFrameDeferAgent"]
   E --> F["HKGridWorld(Transform)<br/>Z-up→Y-up 旋轉"]
@@ -15,16 +16,16 @@ flowchart TD
 
 ## 前置需求
 
-1. **Unity Hub** + **Unity 6 LTS**(6000.0.x)+ **iOS Build Support** 模組
+1. **Tuanjie Hub** + **Tuanjie 2022.3.61t15** + **iOS Build Support** 模組
 2. **Stage A 已完成**:已產出 `<output>/manifest.json` + `<output>/chunk_*.glb`(見 `../converter/README.md`)
 3. **Xcode**(macOS,供 Stage C 封存 `.ipa`;Windows 僅能開發/測試,無法建置 iOS)
 
-## 首次建立專案(安裝 Unity 後)
+## 首次開啟專案(安裝 Tuanjie 後)
 
-1. Unity Hub → Add → Add project from disk → 選此目錄(`codebase/unity-project/`)。
-2. 若 Hub 提示「不是有效專案」:改用 New Project → 3D (URP 或 Built-in 皆可) → 建立到**暫存位置**,再把產生的 `ProjectSettings/`、`Packages/manifest.json` 合併進此目錄(保留此處已有的 `Assets/Scripts/` 與自訂 `manifest.json` 套件清單)。
-3. 開啟專案 → Package Manager 確認 `Unity glTFast`(`com.unity.cloud.gltfast` 6.0+)已安裝。
-4. 等待編譯 → 修正任何鷹架腳本的 API 差異(見下方「已知待驗證」)。
+1. Tuanjie Hub → Add → Add project from disk → 選此目錄(`codebase/unity-project/`)。
+2. 開啟專案 → Package Manager 確認 `Unity glTFast`(`com.unity.cloud.gltfast` 6.0+)已安裝。
+3. 等待編譯 → 修正任何 API 差異(見下方「已知待驗證」)。
+4. 場景入口 `Main.unity` 已預掛 `ChunkStreamBootstrapper`(會自動掛載 `FpsWeapon` 與確保 `AudioListener`)。
 
 ## 放入分塊資料
 
@@ -43,9 +44,10 @@ iOS 上 `Application.streamingAssetsPath` 指向封裝內唯讀目錄,`file://` 
 2. Inspector 指派:
    - **Config**:Assets > Create > HKGrid > ChunkStreamConfig(產生後調整半徑/預算)
    - **Camera**:主攝影機
-3. 主攝影機掛上 `FlyCameraController`(WASD 飛覽、右鍵轉向、Shift 加速)。
+3. 主攝影機掛上 `TouchPlayerController`(觸控:隱藏搖桿 pan/tilt + 右拖視角 + 捏合縮放 +
+   雙擊右鍵跳躍;桌面 WASD/滑鼠)。`FpsWeapon` 由 Bootstrapper 自動掛載(無需手動)。
 4. 攝影機起始位置:在 Bootstrapper 勾選 `Override Start Pos`,設 `Start Local Pos`(本地網格座標,公尺)。預設 `(0, 80, 0)` = 圖幅中心上空 80 m。
-5. Play → Console 應印出 manifest 摘要 + 授權標註,分塊依攝影機位置逐塊載入。
+5. Play → Console 應印出 manifest 摘要 + `[FpsWeapon] 初始化完成` + 授權標註,分塊依攝影機位置逐塊載入。
 
 ## 座標系轉換
 
@@ -63,7 +65,7 @@ iOS 上 `Application.streamingAssetsPath` 指向封裝內唯讀目錄,`file://` 
 
 | 設定 | 值 | 原因 |
 |---|---|---|
-| Bundle Identifier | `com.mccmak.hk3dgrid` | 與既有 Swift App 區隔 |
+| Bundle Identifier | `com.mccmak.hkgridvoxel` | App bundle ID |
 | Scripting Backend | IL2CPP | iOS 必備(ARM64) |
 | Target Device | iPhone | |
 | Target iOS Version | 16.0 | 與既有 App 一致 |
@@ -71,21 +73,22 @@ iOS 上 `Application.streamingAssetsPath` 指向封裝內唯讀目錄,`file://` 
 | Camera Usage Description | (若用 ARKit) | 純飛覽不需 |
 | Color Space | Linear | glTF/PBR 正確呈現 |
 | Strip Engine Code | Yes | 縮小 .ipa |
+| Product Name | `HK_FPS`(ASCII) | xcodebuild 產生乾淨檔名;顯示名稱「港版 FPS」由 `export_xcode_project.ps1` 寫入 `Info.plist` 的 `CFBundleDisplayName` |
 
 **未簽署建置**(對應 ADR-001,供側載):在 Build Settings 取消簽署,或建置後以 `CODE_SIGNING_ALLOWED=NO` 封存。Xcode 端 `Product > Archive` 後,以 AltStore/SideStore/Sideloadly 用免費 Apple ID 簽署。
 
-## 已知待驗待驗證(鷹架風險)
+## 已驗證項目
 
-以下 C# API 依 glTFast 6.0 官方文件撰寫,但未經 Unity 編譯驗證。首次開啟專案時需檢查:
+以下 C# API 已於 v2.7.4 本機 Tuanjie 匯出 + CI `xcodebuild` 封存驗證通過:
 
-1. **`GltfImport` 建構式** — `new GltfImport(IDeferAgent, ICodeLogger)` 的確切簽名(可能需加 `IDownloadProvider`)。
-2. **`GameObjectInstantiator` 建構式** — `new GameObjectInstantiator(gltf, parent, logger)` 的參數順序與數量。
-3. **`TimeBudgetPerFrameDeferAgent.frameBudget`** — 欄位名稱可能為 `FrameBudget`(大寫)或屬性。
-4. **`GltfImport.SetDefaultDeferAgent`** — 靜態方法是否存在於 6.0,或需改用 prefab `glTF-StableFramerate.prefab`。
-5. **`ImportSettings` 欄位** — `generateNormals` 等欄位名稱需對照 6.0 API。
-6. **`JsonUtility` 與 manifest.json** — `long` 型別(totalBytes)在 JsonUtility 中需確認可正確反序列化;若不行改用 `double` 或 Newtonsoft。
+1. **`GltfImport`** — `GltfImport` + `InstantiateMainSceneAsync` + `Dispose()` 流程正常。
+2. **`TimeBudgetPerFrameDeferAgent`** — 影格預算載入運作中。
+3. **`ImportSettings`** — 欄位名稱對照 6.0 API 無誤。
+4. **`JsonUtility` 與 manifest.json** — `long` 型別(totalBytes)反序列化正常。
+5. **`FpsWeapon.cs`** — 程序化視模 + 命中掃描 + 準星 + 槍聲 + `AudioListener` 確保皆於 v2.7.4 編譯通過。
+6. **IL2CPP + shader stripping** — `BuildIOS.cs` 的 `EnsureGltfFastShadersIncluded()` 已驗證防藍屏。
 
-修正方式:開啟專案 → 看 Console 編譯錯誤 → 對照 [glTFast 6.0 API 文件](https://docs.unity3d.com/Packages/com.unity.cloud.gltfast@6.0/api/index.html)調整簽名。
+如遇 API 升級(如 glTFast 7.0),對照 [glTFast API 文件](https://docs.unity3d.com/Packages/com.unity.cloud.gltfast@6.0/api/index.html)調整簽名。
 
 ## 檔案清單
 
@@ -95,14 +98,20 @@ codebase/unity-project/
 │   └── manifest.json              # glTFast + UGUI + WebRequest 模組
 ├── Assets/
 │   ├── Scripts/
-│   │   ├── ChunkManifest.cs       # manifest.json 資料模型
-│   │   ├── ChunkStreamConfig.cs   # ScriptableObject 設定
-│   │   ├── ChunkStreamer.cs       # 核心串流器(gltfImport + 空間載入/卸載)
-│   │   ├── ChunkStreamBootstrapper.cs  # 場景入口(載 manifest + 驅動)
-│   │   └── FlyCameraController.cs # WASD 飛覽攝影機
+│   │   ├── ChunkManifest.cs            # manifest.json 資料模型
+│   │   ├── ChunkStreamConfig.cs        # ScriptableObject 設定
+│   │   ├── ChunkStreamer.cs            # 核心串流器(gltfImport + 空間載入/卸載)
+│   │   ├── ChunkStreamBootstrapper.cs  # 場景入口(載 manifest + 驅動 + 自動掛載 FpsWeapon)
+│   │   ├── TouchPlayerController.cs    # 觸控/桌面操控(攝影機=玩家)
+│   │   ├── FpsWeapon.cs                # FPS 武器系統(視模/射擊/準星/槍聲)
+│   │   └── DebugOverlay.cs             # 螢幕診斷
+│   ├── Editor/
+│   │   ├── BuildIOS.cs                 # 著色器 stripping 防護 + iOS 匯出
+│   │   └── SetupScene.cs               # 場景建置工具(掛載元件 + 圖層 8 Viewmodel)
 │   └── StreamingAssets/
-│       └── Chunks/                # Stage A 產物放此(manifest.json + *.glb)
-└── README.md                      # 本檔
+│       └── Chunks/                     # Stage A 產物放此(manifest.json + *.glb,gitignored)
+└── README.md                           # 本檔
 ```
 
-`ProjectSettings/`、`Library/`、`Temp/` 等由 Unity 首次開啟時自動產生,已加入 `.gitignore`。
+`ProjectSettings/`、`Library/`、`Temp/` 等由 Tuanjie 首次開啟時自動產生,已加入 `.gitignore`。
+分塊資料由 `export_xcode_project.ps1 -ChunksSource` 於 Xcode 匯出時注入 `StreamingAssets/Chunks/`。

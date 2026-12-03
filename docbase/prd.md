@@ -36,12 +36,12 @@ flowchart LR
 
 ### F4：發行版本自動產生
 - **說明**：維護者以 `workflow_dispatch` 指定 `release_tag` 觸發，pipeline 自動建置並發行。
-- **驗收條件**：`../.github/workflows/cicd.yml` 的 `build:ipa`（已併入 `release:ipa`）建立/更新 Release，附掛 `.ipa` + `.dSYM.zip` + `manifest.json`；同一次執行的 `deploy:docs` 在發行成功後重建饋流。
+- **驗收條件**：`../.github/workflows/cicd.yml` 的 `build:ipa`（已併入 `release:ipa`）建立/更新 Release，附掛 `.ipa` + `.dSYM.zip` + `manifest.json`。（註：`deploy:docs` 目前 `if: false` 停用，repo 為私有，GitHub Pages 需付費方案；饋流不自動重建，IPA 直接由 GitHub Releases 下載。）
 
-## v2.2.18 發行標準（Release Criteria）
+## v2.7.4 發行標準（Release Criteria）
 
 - [ ] FR-2 ~ FR-6 實作並通過（FR-1 測試待 Stage C GameCI 重建，見 `./srs.md`）。
-- [ ] 全新 fork、零 Apple secret 設定下，`deploy:docs` 與 `build:ipa`（`workflow_dispatch`）可運作。
+- [ ] 全新 fork、零 Apple secret 設定下，`build:ipa`（`workflow_dispatch`）可運作（`deploy:docs` 目前 `if: false` 停用，repo 為私有，GitHub Pages 需付費方案）。
 - [ ] `unzip -l` 驗證 IPA 佈局為 `Payload/<App>.app` 根目錄。
-- [ ] Pages 站台上線，`apps.json` 有效且資產來源欄位正確。
-- [ ] `../CHANGELOG.md` 記錄 `v2.2.18`。
+- [ ] Pages 站台上線，`apps.json` 有效且資產來源欄位正確（`deploy:docs` 停用期間，饋流不自動重建，IPA 直接由 GitHub Releases 下載）。
+- [ ] `../CHANGELOG.md` 記錄 `v2.7.4`。

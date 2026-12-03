@@ -8,7 +8,7 @@ flowchart LR
   FR2["FR-2 建置 IPA"] --> BUILD["build_unity_ipa.sh"]
   FR3["FR-3 上傳成品"] --> UP["cicd.yml / build:ipa upload + Release"]
   FR4["FR-4 發行"] --> REL["cicd.yml / build:ipa（已併入 release）"]
-  FR5["FR-5 Pages+饋流"] --> PAGES["cicd.yml / deploy:docs + generate_apps_json.sh"]
+  FR5["FR-5 Pages+饋流<br/>（deploy:docs 已停用）"] --> PAGES["deploy:docs（if:false）<br/>+ generate_apps_json.sh"]
   FR6["FR-6 監控"] --> MON["cicd.yml 排程 + dependabot"]
   NFR1["NFR-1 零 Apple 機密"] -.-> ALL["cicd.yml 所有 job"]
   NFR2["NFR-2 可重現"] -.-> BUILD
@@ -25,7 +25,7 @@ flowchart LR
 | FR-2 | 建置未簽署 IPA | 以 Release 封存，打包為 `Payload/<App>.app` 位於 zip 根目錄的 IPA，並產生 dSYM.zip。 | `../codebase/scripts/build_unity_ipa.sh`（CI 以 `XCODEBUILD_ONLY=1` 模式呼叫） |
 | FR-3 | 上傳成品 | 將 IPA / dSYM / manifest.json 上傳為 workflow artifact 並附掛至 Release。 | `../.github/workflows/cicd.yml`（`build:ipa`） |
 | FR-4 | 發行版本 | `workflow_dispatch` 指定 `release_tag` 觸發，建立/更新 GitHub Release 並附掛 `.ipa` + `.dSYM.zip` + `manifest.json`。 | `../.github/workflows/cicd.yml`（`build:ipa`，已併入 `release:ipa`） |
-| FR-5 | Pages 入口與饋流 | 建置站台、由最新 Release 重建 `apps.json`、部署至 GitHub Pages。 | `../.github/workflows/cicd.yml`（`deploy:docs`）、`../codebase/scripts/generate_apps_json.sh` |
+| FR-5 | Pages 入口與饋流 | 建置站台、由最新 Release 重建 `apps.json`、部署至 GitHub Pages。 | `../.github/workflows/cicd.yml`（`deploy:docs`，目前 `if: false` 停用，repo 為私有）、`../codebase/scripts/generate_apps_json.sh` |
 | FR-6 | 監控與相依性更新 | 每日 cron 排程；Dependabot 週更 `github-actions`。 | `../.github/workflows/cicd.yml`（排程）、`../.github/dependabot.yml` |
 
 ### FR 細節
@@ -42,4 +42,4 @@ flowchart LR
 | NFR-2 | 可重現建置 | 僅 `macos-latest` runner；以 `maxim-lobanov/setup-xcode` 明確選定 Xcode，不信賴 runner 預設。 |
 | NFR-3 | 確定性打包 | IPA 佈局須為 `Payload/<App>.app` 於 zip 根目錄；`cd` 到含 `Payload/` 的目錄再 `zip -r`；以 `unzip -l` 驗證。 |
 | NFR-4 | 7 天憑證週期支援 | Releases + AltStore/SideStore 饋流讓使用者重新安裝/刷新，無需手動重新側載；不內嵌任何長效簽署假設。 |
-| NFR-5 | 單一工作流程、階段化 job | `cicd.yml` 以 `needs` 串接 `build:ipa` → `deploy:docs`（`test:sast` 已移除、`release:ipa` 已併入 `build:ipa`），job 顯示名稱為 `階段:產物`；權限下放到各 job（`build` 為 `contents: write`、`deploy` 為 `contents: read` + `actions: read` + `pages: write` + `id-token: write`）。 |
+| NFR-5 | 單一工作流程、階段化 job | `cicd.yml` 以 `needs` 串接 `build:ipa` → `deploy:docs`（`test:sast` 已移除、`release:ipa` 已併入 `build:ipa`；`deploy:docs` 目前 `if: false` 停用，repo 為私有），job 顯示名稱為 `階段:產物`；權限下放到各 job（`build` 為 `contents: write`、`deploy` 為 `contents: read` + `actions: read` + `pages: write` + `id-token: write`）。 |

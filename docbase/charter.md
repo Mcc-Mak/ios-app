@@ -25,7 +25,7 @@ flowchart LR
 
 **在範圍內（In-scope）：**
 - CI/CD pipeline：未簽署建置、封存、IPA 打包、發行。
-- GitHub Pages 入口網站與 AltStore/SideStore `apps.json` 饋流。
+- GitHub Pages 入口網站與 AltStore/SideStore `apps.json` 饋流（**`deploy:docs` 目前停用——儲存庫為 private,Pages 需付費方案;IPA 直接由 GitHub Releases 下載。原設計保留供未來儲存庫轉 public 後重新啟用。**）
 - 版本發行（GitHub Release）與 dSYM / manifest.json 成品。
 - 7 天憑證週期的重新安裝/刷新支援。
 
@@ -36,9 +36,9 @@ flowchart LR
 
 ## 目標
 
-1. `push` 到 `main` 自動部署 Pages 入口與 `apps.json` 饋流；IPA 建置以 `workflow_dispatch` 指定 `release_tag` 觸發。
+1. `push` 到 `main` 自動部署 Pages 入口與 `apps.json` 饋流（**`deploy:docs` 目前停用,此目標暫不自動達成**）；IPA 建置以 `workflow_dispatch` 指定 `release_tag` 觸發。
 2. `workflow_dispatch` 觸發發行，自動產生 `.ipa` + `.dSYM.zip` + `manifest.json` 並上傳至目標 Release。
-3. Pages 站台與 `apps.json` 在每次發行後自動更新。
+3. Pages 站台與 `apps.json` 在每次發行後自動更新（**`deploy:docs` 停用期間不自動更新,需手動或重新啟用**）。
 4. Pipeline 在無任何 Apple 簽署機密的情況下完整運作（僅內建 `GITHUB_TOKEN`）。
 
 ## 成功標準
@@ -58,4 +58,4 @@ flowchart LR
 
 ## 時間表
 
-專案狀態：**零成本 iOS CI/CD pipeline 與 HKGrid 體素 App 均已完整建置**（Tuanjie 2022.3.61t15 + C# + glTFast,見 `./adr.md` ADR-009 / ADR-011;專案位於 `../codebase/unity-project/`）。發行由 `workflow_dispatch` 觸發;目前版本見 `../CHANGELOG.md`,最新版本為 `v2.2.18`。
+專案狀態：**零成本 iOS CI/CD pipeline 與 HKGrid 體素 App 均已完整建置並運作**（Tuanjie 2022.3.61t15 + C# + glTFast,見 `./adr.md` ADR-009 / ADR-011;專案位於 `../codebase/unity-project/`）。App 已在 iPhone 上驗證——攝影測量分塊串流（l19hybrid 100 塊,5 圖幅無縫）+ FPS 武器系統（v2.7.0–v2.7.4,第一人稱視模 + 命中掃描射擊 + 準星 + 程序化槍聲）。發行由 `workflow_dispatch` 觸發;目前版本見 `../CHANGELOG.md`,最新版本為 `v2.7.4`。

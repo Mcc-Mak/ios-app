@@ -9,6 +9,47 @@
 
 格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/)。
 
+## [v2.7.5] - 2026-12-03
+
+### 文件(同步至 v2.7.4 實作 + AGENTS.md 繁中化)
+
+**背景**:多份 `.md` 文件仍停留在 v2.2.18 / v2.6.7 狀態,且 `AGENTS.md` 原為英文(與「所有使用者面向內容皆繁中」的限制不一致)。本次全面同步至 v2.7.4 實作並繁中化。
+
+**變更**:
+
+- **`AGENTS.md`**:全文英→繁體中文轉換。更新儲存庫狀態(greenfield → 已建置運作)、
+  目錄結構(AGENTS.md 標註繁中、新增 DISTRICT-TO-TILENAME.md)、工作流程現況
+  (v2.2.18→v2.7.4、`deploy:docs` 標為 `if: false` 停用)、應用程式章節
+  (新增 FPS 武器系統 v2.7.0–v2.7.4 說明 + `FpsWeapon.cs` + l19hybrid 100 分塊資料集)、
+  Pages 章節(`deploy:docs` 停用說明)。
+- **`README.md`**:標題與狀態同步(香港實景飛覽 App(HKGrid)→ 港版 FPS + FPS 武器系統提及);
+  架構 mermaid(20 塊→100 塊,加入 FpsWeapon);觸控操作(v2.2.18→v2.7.4 + 射擊按鈕);
+  管線 mermaid + 表格(`release:ipa` 併入、`deploy:docs` 停用、`build:ipa` 直接上傳 Release);
+  建置腳本名稱(`build_unsigned_ipa.sh`→`build_unity_ipa.sh`);工作流程名稱
+  (零機密 iOS 管線→iOS 管線);側載章節(移除入口網站依賴,直連 GitHub Releases);
+  儲存庫結構(FlyCameraController→FpsWeapon、移除 .swiftlint.yml、加 SetupScene.cs);
+  一次性設定(Pages 停用說明)。
+- **`codebase/unity-project/README.md`**:Unity 6 LTS→Tuanjie 2022.3.61t15;
+  鷹架(scaffold)→已驗證;Bundle ID `com.mccmak.hk3dgrid`→`com.mccmak.hkgridvoxel`;
+  FlyCameraController→TouchPlayerController;「已知待驗驗證」→「已驗證項目」(全部通過);
+  檔案清單加 FpsWeapon.cs / SetupScene.cs / Editor/ 目錄;加 Product Name 列。
+- **`docbase/cicd.md`**:v2.2.18→v2.7.4;`deploy:docs` 停用;mermaid 修剪;Run workflow 範例 tag。
+- **`docbase/architecture.md`**:加入 FPS 武器系統(FpsWeapon.cs 元件 + mermaid 節點 +
+  Bootstrapper 自動掛載);資料集 20 塊→100 塊 l19hybrid;GroundFill→真實 MeshCollider;
+  `deploy:docs` 標停用;Pages 序圖移除。
+- **`docbase/configurations.md`**:`deploy:docs` 刪除線標停用。
+- **`docbase/charter.md`**:v2.2.18→v2.7.4;專案狀態加 iPhone 驗證 + l19hybrid 100 分塊 + FPS 武器系統。
+- **`docbase/toctree.md`**:關鍵實作路徑(build:ipa 直接上傳 Release;deploy:docs 停用);uiux 加 Pages 未部署註。
+- **`docbase/srs.md`**:FR-5 / NFR-5 加 `deploy:docs` 停用註。
+- **`docbase/prd.md`**:v2.2.18→v2.7.4 發行標準;F4 + 發行檢查表更新(`deploy:docs` 停用)。
+- **`docbase/pdr.md`**:單一工作流程決策加 `deploy:docs` `if: false` 停用註。
+- **`docbase/rtm.md`**:FR-5 / FR-6 加 `deploy:docs` 停用註(饋流不自動重建)。
+- **`docbase/user-stories.md`**:mermaid 加玩家子圖 + US-7 FPS 射擊飛覽;US-4/5/6 加 `deploy:docs` 停用註。
+- **未改動**:`docbase/adr.md`(歷史 ADR 保留)、`docbase/crm.md`(無過時引用)、
+  `codebase/converter/README.md`(由設計文件 subagent 處理中)、`DISTRICT-TO-TILENAME.md`(語言中性資料表)。
+
+**授權影響**:無(純文件變更,不影響程式碼或建置)。
+
 ## [v2.7.4] - 2026-12-03
 
 ### 新增(開火槍聲:程序化生成 + 免版權自訂音效支援 + AudioListener 保險)

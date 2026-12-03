@@ -52,7 +52,7 @@ classDiagram
 
 ## 1. apps.json（AltStore/SideStore 饋流）
 
-產生者：`../codebase/scripts/generate_apps_json.sh`。端點：`https://mcc-mak.github.io/ios-app/apps.json`。
+產生者：`../codebase/scripts/generate_apps_json.sh`。端點：`https://mcc-mak.github.io/ios-app/apps.json`（原設計；目前 `deploy:docs` 已停用 `if: false`——儲存庫改為私有，GitHub Pages 需付費方案，故饋流暫未部署，欄位契約不變）。
 
 ### 饋流層（Feed）
 

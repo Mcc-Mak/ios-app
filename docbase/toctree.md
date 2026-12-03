@@ -40,7 +40,7 @@ flowchart TD
 | adr | 架構決策紀錄（Architecture Decision Records）。 | [`架構決策紀錄`](./adr.md) |
 | architecture | 系統架構總覽與元件互動。 | [`系統架構總覽`](./architecture.md) |
 | api | 自動化腳本與產出物（manifest.json、apps.json）的介面說明。 | [`介面說明`](./api.md) |
-| uiux | Pages 入口網站的介面與體驗設計。 | [`介面與體驗設計`](./uiux.md) |
+| uiux | Pages 入口網站的介面與體驗設計（**`deploy:docs` 已停用,Pages 目前不部署;設計文件保留供未來重新啟用**）。 | [`介面與體驗設計`](./uiux.md) |
 | schema | apps.json 與 manifest.json 的欄位結構定義。 | [`欄位結構定義`](./schema.md) |
 | erd | 資料模型關係（發行、成品、饋流之間的關聯）。 | [`資料模型關係`](./erd.md) |
 | setup | 本機開發與前置作業說明。 | [`本機開發與前置作業`](./setup.md) |
@@ -62,4 +62,4 @@ flowchart TD
 
 - 建置腳本：`../codebase/scripts/build_unity_ipa.sh`（三模式：預設全管線、`UNITY_EXPORT_ONLY=1`、`XCODEBUILD_ONLY=1`）
 - 饋流產生：`../codebase/scripts/generate_apps_json.sh`
-- 單一工作流程：`../.github/workflows/cicd.yml`（`build:ipa` → `deploy:docs`；`test:sast` 已移除、`release:ipa` 已併入 `build:ipa`）
+- 單一工作流程：`../.github/workflows/cicd.yml`（`build:ipa` 直接上傳資產至 Release;`deploy:docs` 已停用 `if: false`（儲存庫 private,Pages 需付費方案）;`test:sast` 已移除、`release:ipa` 已併入 `build:ipa`）

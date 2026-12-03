@@ -9,7 +9,7 @@ flowchart LR
     FR2["FR-2 建置 IPA"] --> BUILD["build_unity_ipa.sh<br/>+ build:ipa"]
     FR3["FR-3 上傳成品"] --> UP["build:ipa upload + Release"]
     FR4["FR-4 發行"] --> REL["build:ipa（已併入 release）"]
-    FR5["FR-5 Pages+饋流"] --> PAGES["deploy:docs<br/>+ generate_apps_json.sh<br/>+ site/"]
+    FR5["FR-5 Pages+饋流<br/>（已停用）"] --> PAGES["deploy:docs（if:false）<br/>+ generate_apps_json.sh<br/>+ site/"]
     FR6["FR-6 監控"] --> MON["cicd.yml 排程 + dependabot"]
   end
   subgraph NFR["非功能需求"]
@@ -28,8 +28,8 @@ flowchart LR
 | FR-2 | 建置未簽署 IPA | `../codebase/scripts/build_unity_ipa.sh`（`XCODEBUILD_ONLY=1`）+ `build:ipa` | IPA 產出；四個未簽署旗標齊備；`ditto` 保留符號連結；`unzip -l` 顯示 `Payload/<App>.app` 在 zip 根目錄 |
 | FR-3 | 上傳建置成品 + 發行 | `build:ipa` upload-artifact + `gh release upload` 步驟 | Artifacts 含 `.ipa` + `.dSYM.zip` + `manifest.json`；Release 附掛同三資產 |
 | FR-4 | 發行版本 | `../.github/workflows/cicd.yml`（`build:ipa`，已併入 `release:ipa`） | `workflow_dispatch` + `release_tag` 觸發；`gh release create --generate-notes --verify-tag` 產生 Release，asset 含 `.ipa`/`.dSYM.zip`/`manifest.json` |
-| FR-5 | Pages 入口與 feed | `../.github/workflows/cicd.yml`（`deploy:docs`）+ `../codebase/scripts/generate_apps_json.sh` + `../codebase/site/` | https://mcc-mak.github.io/ios-app/ 部署成功；`apps.json` 可達且欄位完整 |
-| FR-6 | 持續監控 | `../.github/workflows/cicd.yml`（每日排程）+ `../.github/dependabot.yml` | 每日 cron `deploy:docs` 通過；Dependabot 每週提交 `github-actions` 更新 PR |
+| FR-5 | Pages 入口與 feed | `../.github/workflows/cicd.yml`（`deploy:docs`，目前 `if: false` 停用）+ `../codebase/scripts/generate_apps_json.sh` + `../codebase/site/` | https://mcc-mak.github.io/ios-app/ 部署成功；`apps.json` 可達且欄位完整（`deploy:docs` 停用期間饋流不自動重建） |
+| FR-6 | 持續監控 | `../.github/workflows/cicd.yml`（每日排程）+ `../.github/dependabot.yml` | 每日 cron 通過（`deploy:docs` 目前 `if: false` 停用，監控主要靠 `build:ipa` 於 `workflow_dispatch` 時運作）；Dependabot 每週提交 `github-actions` 更新 PR |
 
 ## 非功能需求
 

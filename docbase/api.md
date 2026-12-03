@@ -25,13 +25,13 @@ sequenceDiagram
 
 | 項目 | 值 |
 | --- | --- |
-| 端點 URL | `https://mcc-mak.github.io/ios-app/apps.json` |
+| 端點 URL | `https://mcc-mak.github.io/ios-app/apps.json`（原設計；目前 `deploy:docs` 已停用，饋流暫未部署） |
 | 方法 | `GET` |
 | 認證 | 無（公開儲存庫） |
 | Content-Type | `application/json` |
 | 字元編碼 | UTF-8 |
-| 產生者 | `../codebase/scripts/generate_apps_json.sh`（由 `../.github/workflows/cicd.yml` 的 `deploy:docs` 呼叫） |
-| 更新時機 | 每次發行後（同一次執行的 `build:ipa` → `deploy:docs`）；`main` 的 push 或手動執行時 |
+| 產生者 | `../codebase/scripts/generate_apps_json.sh`（原由 `../.github/workflows/cicd.yml` 的 `deploy:docs` 呼叫；該 job 目前已停用 `if: false`） |
+| 更新時機 | 原設計為每次發行後（同一次執行的 `build:ipa` → `deploy:docs`）；`main` 的 push 或手動執行時。目前 `deploy:docs` 已停用，饋流不再自動產生 |
 
 ### 回應結構（apps.json）
 
@@ -44,13 +44,13 @@ sequenceDiagram
   "iconURL": "",
   "apps": [
     {
-      "name": "ios-app",
-      "bundleIdentifier": "com.example.app",
+      "name": "港版 FPS",
+      "bundleIdentifier": "com.mccmak.hkgridvoxel",
       "developerName": "Mcc-Mak",
-      "version": "2.2.18",
+      "version": "2.7.4",
       "versionDate": "2026-11-25T08:00:00Z",
       "versionDescription": "...",
-      "downloadURL": "https://github.com/Mcc-Mak/ios-app/releases/download/v2.2.18/ios-app-2.2.18.ipa",
+      "downloadURL": "https://github.com/Mcc-Mak/ios-app/releases/download/v2.7.4/HK_FPS-2.7.4.ipa",
       "size": 28400000,
       "iconURL": ""
     }
@@ -79,11 +79,11 @@ sequenceDiagram
 
 ```json
 {
-  "appName": "ios-app",
-  "bundleIdentifier": "com.example.app",
-  "version": "2.2.18",
-  "ipaFileName": "ios-app-2.2.18.ipa",
-  "dsymFileName": "ios-app-2.2.18.dSYM.zip",
+  "appName": "港版 FPS",
+  "bundleIdentifier": "com.mccmak.hkgridvoxel",
+  "version": "2.7.4",
+  "ipaFileName": "HK_FPS-2.7.4.ipa",
+  "dsymFileName": "HK_FPS-2.7.4.dSYM.zip",
   "ipaSizeBytes": 28400000,
   "minIOSVersion": "14.0"
 }

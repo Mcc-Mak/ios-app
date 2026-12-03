@@ -1,6 +1,6 @@
 # CI/CD 參考
 
-本文件說明單一工作流程 [`cicd.yml`](../.github/workflows/cicd.yml) 的 job、未簽署建置不變量、發行→部署鏈與 `apps.json` 重新產生機制。**v2.2.18 現況：** `test:sast` 已移除（原始 Swift 測試 + CodeQL Swift 隨 Swift 專案刪除），`release:ipa` 已併入 `build:ipa`，現存 `build:ipa`（僅 `workflow_dispatch`）與 `deploy:docs` 兩個 job。
+本文件說明單一工作流程 [`cicd.yml`](../.github/workflows/cicd.yml) 的 job、未簽署建置不變量、發行鏈與 `apps.json` 機制。**v2.7.4 現況：** `test:sast` 已移除（原始 Swift 測試 + CodeQL Swift 隨 Swift 專案刪除），`release:ipa` 已併入 `build:ipa`，現存 `build:ipa`（僅 `workflow_dispatch`，直接上傳資產至 Release）；`deploy:docs` 已停用（`if: false`，儲存庫為 private，GitHub Pages 需付費方案）。
 
 ## 未簽署建置不變量
 
@@ -19,7 +19,7 @@ CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" CODE_SIGN
 | Job key | 顯示名稱 | 用途 |
 | --- | --- | --- |
 | `build` | `build:ipa` | 未簽署 IPA / dSYM / `manifest.json` + 上傳至 Release（已併入 `release:ipa`） |
-| `deploy` | `deploy:docs` | Pages 入口網站 + `apps.json` |
+| ~~`deploy`~~ | ~~`deploy:docs`~~ | **已停用**（`if: false`，儲存庫 private，Pages 需付費方案） |
 | ~~`test`~~ | ~~`test:sast`~~ | **已移除**（待 Stage C GameCI 重建） |
 | ~~`release`~~ | ~~`release:ipa`~~ | **已併入 `build:ipa`** |
 
@@ -29,16 +29,16 @@ CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" CODE_SIGN
 
 | 事件 | 行為 |
 | --- | --- |
-| `push` 至 `main` | `deploy:docs` |
-| `pull_request` 至 `main` | `deploy:docs`（不發行、不建置 IPA） |
-| 每日 cron `17 6 * * *` | 健康檢查：`deploy:docs`，不發布 |
-| `workflow_dispatch`（含 `release_tag` 輸入） | `build:ipa` → `deploy:docs` |
+| `push` 至 `main` | （`deploy:docs` 已停用；無 job 執行建置/部署） |
+| `pull_request` 至 `main` | （`deploy:docs` 已停用；不發行、不建置 IPA） |
+| 每日 cron `17 6 * * *` | （`deploy:docs` 已停用；不發布） |
+| `workflow_dispatch`（含 `release_tag` 輸入） | `build:ipa`（直接上傳資產至 Release；無 deploy 階段） |
 
 `concurrency` 只在 `pull_request` 取消被取代的舊執行；`main` 與 `workflow_dispatch` 的執行（含 Pages 部署）不中斷。
 
 ## test:sast — 測試與靜態分析（已移除）
 
-**v2.2.18：此 job 已刪除。** 原始 Swift 模擬器測試 + CodeQL Swift 分析隨原始 Swift 專案一併刪除——App 已遷移至 Tuanjie + C# + glTFast（ADR-009 / ADR-011）。Unity 測試待 Stage C 以 GameCI 重建（ADR-010）。重建後將恢復模擬器 destination 動態探勘與 `-enableCodeCoverage YES` 流程。
+**v2.7.4：此 job 已刪除。** 原始 Swift 模擬器測試 + CodeQL Swift 分析隨原始 Swift 專案一併刪除——App 已遷移至 Tuanjie + C# + glTFast（ADR-009 / ADR-011）。Unity 測試待 Stage C 以 GameCI 重建（ADR-010）。重建後將恢復模擬器 destination 動態探勘與 `-enableCodeCoverage YES` 流程。
 
 ## build:ipa — 建置未簽署 IPA（含發行）
 
@@ -50,7 +50,9 @@ CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" CODE_SIGN
 - 執行摘要會列出 App、版本、Bundle ID、IPA 檔名與 `releases/latest` 連結 —— 直接回答「IPA 在哪裡下載」。
 - **權限**：`contents: write`。
 
-## deploy:docs — 入口網站與饋流
+## deploy:docs — 入口網站與饋流（已停用）
+
+**v2.7.4：此 job 已停用（`if: false`）。** 儲存庫為 private，GitHub Pages 需付費方案，故 `deploy:docs` 不再執行。Pipeline 簡化為單一 `build:ipa`（`workflow_dispatch` only）直接上傳資產至 Release，不再有 deploy 階段。下方為停用前的原始設計，保留供未來儲存庫轉 public 或重新啟用 Pages 時參考：
 
 - `needs: build`，`if: always()` 並檢查 `needs.build.result`（`success` 或 `skipped`）——`build:ipa` 在非 `workflow_dispatch` 事件為 `skipped`，`deploy:docs` 仍會執行以維護 Pages 與饋流。
 - 只在 `push`、`pull_request`、`schedule` 與 `workflow_dispatch` 部署。
@@ -62,20 +64,19 @@ CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" CODE_SIGN
 
 ```mermaid
 flowchart LR
-  disp["Actions: Run workflow<br/>release_tag=v2.2.18"] --> build["build:ipa<br/>下載 xcode-export-* 專案"]
+  disp["Actions: Run workflow<br/>release_tag=v2.7.4"] --> build["build:ipa<br/>下載 xcode-export-* 專案"]
   build --> archive["xcodebuild archive（未簽署）<br/>+ ditto + zip + manifest.json"]
   archive --> rel["gh release create + upload<br/>（已併入 build:ipa）"]
-  rel --> deploy["deploy:docs<br/>needs: build, if: always()"]
-  deploy --> gen["generate_apps_json.sh"]
-  gen --> pages["deploy-pages<br/>apps.json + 入口網站"]
+  rel -.停用.-> deploy["deploy:docs<br/>if: false（儲存庫 private）"]
 ```
 
-1. 於 GitHub Actions → `cicd.yml` → **Run workflow**，輸入 `release_tag`（如 `v2.2.18`）。
+1. 於 GitHub Actions → `cicd.yml` → **Run workflow**，輸入 `release_tag`（如 `v2.7.4`）。
 2. `build:ipa` 下載預先匯出的 Xcode 專案（`xcode-export-*` Release）→ `XCODEBUILD_ONLY=1` 模式執行 `build_unity_ipa.sh` 進行未簽署封存 → 建立/更新目標 Release 並上傳 `.ipa` / `.dSYM.zip` / `manifest.json`。
-3. 同一 run 的 `deploy:docs`（`needs: build`、`if: always()`）在發行成功後執行，不需要 `gh workflow run` 交叉觸發。
-4. `deploy:docs` 從最新 Release asset 取 `version` / `versionDate` / `size` / `downloadURL`，重新產生 `apps.json` 並部署。
+3. `deploy:docs` 已停用（`if: false`，儲存庫 private），故發行後不再自動產生 `apps.json` 或部署 Pages。如需更新饋流，須手動執行 `generate_apps_json.sh`，或將儲存庫轉為 public 後重新啟用 `deploy:docs`。
 
 ## 為什麼入口網站曾顯示「尚無發行版本」
+
+> **v2.7.4 注意：** `deploy:docs` 已停用（儲存庫 private），Pages 入口與 `apps.json` 目前不會自動部署。以下為 `deploy:docs` 啟用時的行為，供未來重新啟用參考。
 
 `apps.json` 的唯一資料來源是 **GitHub Release**，不是 CI 成品。儲存庫從未推送 `v*` 標籤時：
 
@@ -90,6 +91,6 @@ flowchart LR
 
 ## 每日健康檢查
 
-`cicd.yml` 的 `schedule` 事件會執行 `deploy:docs`（build 為 `skipped`），用途是保持 Pages 入口與 `apps.json` 饋流新鮮，並及早發現 `ubuntu-latest` 映像、`actions/deploy-pages` 或 `generate_apps_json.sh` 漂移；不建立 Release，也不執行 `xcodebuild`。`build:ipa` 不在排程自動執行（`workflow_dispatch` only，避免無謂的 Xcode 建置消耗 runner 額度）。
+`cicd.yml` 的 `schedule` 事件原會執行 `deploy:docs`（build 為 `skipped`），用途是保持 Pages 入口與 `apps.json` 饋流新鮮，並及早發現 `ubuntu-latest` 映像、`actions/deploy-pages` 或 `generate_apps_json.sh` 漂移；不建立 Release，也不執行 `xcodebuild`。**v2.7.4：`deploy:docs` 已停用（`if: false`），故每日排程目前不執行任何部署。**`build:ipa` 不在排程自動執行（`workflow_dispatch` only，避免無謂的 Xcode 建置消耗 runner 額度）。
 
 相關檔案：`../.github/workflows/cicd.yml`、`../codebase/scripts/build_unity_ipa.sh`、`../codebase/scripts/export_xcode_project.ps1`、`../codebase/scripts/generate_apps_json.sh`、`../codebase/site/`、`../codebase/app.config.json`。
