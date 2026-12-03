@@ -534,16 +534,16 @@ namespace HKGrid.Debugging
 
             // 逐行 CalcHeight 計算內容高度(正確處理 wordWrap 換行)
             float contentW = logW - 18f;  // 預留垂直捲軸寬度
-            int n = _lines.Count;
+            int logCount = _lines.Count;
             float contentHeight = 0f;
-            float[] lineHeights = n > 0 ? new float[n] : null;
+            float[] lineHeights = logCount > 0 ? new float[logCount] : null;
             var logStyle = new GUIStyle(_style)
             {
                 richText = false,
                 wordWrap = true,
                 fontSize = Mathf.Max(11, Mathf.RoundToInt(Screen.height * 0.018f)),
             };
-            for (int i = 0; i < n; i++)
+            for (int i = 0; i < logCount; i++)
             {
                 lineHeights[i] = logStyle.CalcHeight(new GUIContent(_lines[i]), contentW);
                 contentHeight += lineHeights[i];
@@ -561,7 +561,7 @@ namespace HKGrid.Debugging
 
             // 繪製日誌行(最近的在底部);錯誤紅、警告黃、其餘白,皆加黑色陰影
             float cursorY = 0f;
-            for (int i = 0; i < n; i++)
+            for (int i = 0; i < logCount; i++)
             {
                 string l = _lines[i];
                 Color c;
