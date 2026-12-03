@@ -1,6 +1,6 @@
 # CI/CD 參考
 
-本文件說明單一工作流程 [`cicd.yml`](../.github/workflows/cicd.yml) 的 job、未簽署建置不變量、發行鏈與 `apps.json` 機制。**v2.7.7 現況：** `test:sast` 已移除（原始 Swift 測試 + CodeQL Swift 隨 Swift 專案刪除），`release:ipa` 已併入 `build:ipa`，現存 `build:ipa`（僅 `workflow_dispatch`，直接上傳資產至 Release）；`deploy:docs` 已停用（`if: false`，儲存庫為 private，GitHub Pages 需付費方案）。
+本文件說明單一工作流程 [`cicd.yml`](../.github/workflows/cicd.yml) 的 job、未簽署建置不變量、發行鏈與 `apps.json` 機制。**v2.7.8 現況：** `test:sast` 已移除（原始 Swift 測試 + CodeQL Swift 隨 Swift 專案刪除），`release:ipa` 已併入 `build:ipa`，現存 `build:ipa`（僅 `workflow_dispatch`，直接上傳資產至 Release）；`deploy:docs` 已停用（`if: false`，儲存庫為 private，GitHub Pages 需付費方案）。
 
 ## 未簽署建置不變量
 
@@ -64,13 +64,13 @@ CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" CODE_SIGN
 
 ```mermaid
 flowchart LR
-  disp["Actions: Run workflow<br/>release_tag=v2.7.7<br/>xcode_export_tag=xcode-export-v2.7.7"] --> build["build:ipa<br/>下載 xcode-export-* 專案"]
+  disp["Actions: Run workflow<br/>release_tag=v2.7.8<br/>xcode_export_tag=xcode-export-v2.7.8"] --> build["build:ipa<br/>下載 xcode-export-* 專案"]
   build --> archive["xcodebuild archive（未簽署）<br/>+ ditto + zip + manifest.json"]
   archive --> rel["gh release create + upload<br/>（已併入 build:ipa）"]
   rel -.停用.-> deploy["deploy:docs<br/>if: false（儲存庫 private）"]
 ```
 
-1. 於 GitHub Actions → `cicd.yml` → **Run workflow**，輸入 `release_tag`（如 `v2.7.7`）與 `xcode_export_tag`（如 `xcode-export-v2.7.7`）。
+1. 於 GitHub Actions → `cicd.yml` → **Run workflow**，輸入 `release_tag`（如 `v2.7.8`）與 `xcode_export_tag`（如 `xcode-export-v2.7.8`）。
 2. `build:ipa` 下載預先匯出的 Xcode 專案（`xcode-export-*` Release）→ `XCODEBUILD_ONLY=1` 模式執行 `build_unity_ipa.sh` 進行未簽署封存 → 建立/更新目標 Release 並上傳 `.ipa` / `.dSYM.zip` / `manifest.json`。
 3. `deploy:docs` 已停用（`if: false`，儲存庫 private），故發行後不再自動產生 `apps.json` 或部署 Pages。如需更新饋流，須手動執行 `generate_apps_json.sh`，或將儲存庫轉為 public 後重新啟用 `deploy:docs`。
 

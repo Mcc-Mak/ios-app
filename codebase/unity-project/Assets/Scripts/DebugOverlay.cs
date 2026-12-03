@@ -46,6 +46,9 @@ namespace HKGrid.Debugging
         // v2.7.7:日誌面板專用背景(20% 不透明)+ 標題樣式
         private GUIStyle _logPanelBgStyle;
         private GUIStyle _logTitleStyle;
+        // v2.7.8:日誌面板捲動狀態(自動追蹤底部;使用者向上捲動時暫停追蹤)
+        private Vector2 _logScroll;
+        private float _lastMaxScroll;
         private bool _styleInit;
         private int _loadedChunks;
         private int _loadingChunks;
@@ -301,24 +304,70 @@ namespace HKGrid.Debugging
             DrawLine(bl, tl, col, width);
         }
 
+        /// <summary>v2.7.8:繪製矩形邊框(以 whiteTexture 四條邊)——與 FpsWeapon 一致的高對比邊框。</summary>
+        private static void DrawBorder(Rect r, float t)
+        {
+            var tex = Texture2D.whiteTexture;
+            GUI.DrawTexture(new Rect(r.x, r.y, r.width, t), tex);                 // 上
+            GUI.DrawTexture(new Rect(r.x, r.yMax - t, r.width, t), tex);          // 下
+            GUI.DrawTexture(new Rect(r.x, r.y, t, r.height), tex);                // 左
+            GUI.DrawTexture(new Rect(r.xMax - t, r.y, t, r.height), tex);         // 右
+        }
+
+        /// <summary>v2.7.8:繪製帶陰影的 GUI Label(陰影偏移 = shadowOffset 像素,深黑半透明)——與 FpsWeapon 一致。</summary>
+        private static void DrawLabelWithShadow(Rect r, string text, GUIStyle style, float shadowOffset)
+        {
+            var prevColor = GUI.color;
+            var origColor = style.normal.textColor;
+            // 陰影(黑)
+            var shadowRect = new Rect(r.x + shadowOffset, r.y + shadowOffset, r.width, r.height);
+            GUI.color = new Color(0f, 0f, 0f, origColor.a * 0.85f);
+            style.normal.textColor = GUI.color;
+            GUI.Label(shadowRect, text, style);
+            // 本體
+            GUI.color = prevColor;
+            style.normal.textColor = origColor;
+            GUI.Label(r, text, style);
+        }
+
         private void OnGUI()
         {
             InitStyles();
 
-            // v2.5.0: 齒輪按鈕 — 永遠顯示(即使覆蓋層隱藏),點擊切換顯示/隱藏
+            // v2.5.0: 切換按鈕 — 永遠顯示(即使覆蓋層隱藏),點擊切換顯示/隱藏
             // v2.7.7:行動平台(iOS IPA)放大 2.5×;Unity Editor/Standalone 維持 1×。
+            // v2.7.8:由齒輪圖示改為文字「日誌面板」按鈕,深色不透明背景 + 邊框 + 文字陰影
+            //       (與 FpsWeapon 彈藥 HUD 面板一致的高對比樣式;亮背景下仍清晰可讀)。
             float gearScale = (Application.isMobilePlatform || Input.touchSupported) ? mobileGearScale : 1f;
-            float gearSize = Mathf.Max(44f, Screen.height * 0.06f) * gearScale;
+            int btnFontSize = Mathf.Max(15, Mathf.RoundToInt(Screen.height * 0.024f * gearScale));
+            var btnTextStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = btnFontSize,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter,
+            };
+            btnTextStyle.normal.textColor = Color.white;
+            Vector2 textSize = btnTextStyle.CalcSize(new GUIContent("日誌面板"));
+            float padX = 16f * gearScale, padY = 9f * gearScale;
+            float btnW = textSize.x + padX * 2f;
+            float btnH = textSize.y + padY * 2f;
             float gearMargin = Screen.height * 0.02f * gearScale;
-            var gearRect = new Rect(Screen.width - gearSize - gearMargin, gearMargin, gearSize, gearSize);
+            var gearRect = new Rect(Screen.width - btnW - gearMargin, gearMargin, btnW, btnH);
             GearButtonRect = gearRect;
 
-            // 齒輪圖示字級亦隨縮放(避免按鈕變大但圖示仍小)
-            var gearStyleScaled = new GUIStyle(_gearStyle)
-            {
-                fontSize = Mathf.Max(20, Mathf.RoundToInt(Screen.height * 0.03f * gearScale))
-            };
-            if (GUI.Button(gearRect, "\u2699", gearStyleScaled))
+            // 深色不透明背景(0.82)+ 淡藍灰邊框(高對比;與彈藥 HUD 面板一致)
+            var prevColor = GUI.color;
+            GUI.color = new Color(0.04f, 0.05f, 0.08f, 0.82f);
+            GUI.DrawTexture(gearRect, Texture2D.whiteTexture);
+            GUI.color = new Color(0.35f, 0.42f, 0.52f, 0.9f);
+            DrawBorder(gearRect, 2f * gearScale);
+            GUI.color = prevColor;
+
+            // 文字本體 + 黑色陰影(高對比)
+            DrawLabelWithShadow(gearRect, "日誌面板", btnTextStyle, 1.5f * gearScale);
+
+            // 透明點擊捕捉(視覺已另行繪製;GUIStyle.none 不繪背景/文字,僅偵測點擊)
+            if (GUI.Button(gearRect, GUIContent.none, GUIStyle.none))
             {
                 show = !show;
                 Debug.Log("[DebugOverlay] 覆蓋層:" + (show ? "顯示" : "隱藏"));
@@ -449,31 +498,89 @@ namespace HKGrid.Debugging
 
             // v2.7.7:半透明背景(20% 不透明,使用者要求——可透視遊戲畫面)
             GUI.Box(rect, GUIContent.none, _logPanelBgStyle);
+            // v2.7.8:面板邊框(淡藍灰,增加面板定義;與彈藥 HUD 一致)
+            var pc = GUI.color;
+            GUI.color = new Color(0.35f, 0.42f, 0.52f, 0.55f);
+            DrawBorder(rect, 2f);
+            GUI.color = pc;
 
             // v2.7.7:面板標題「日誌面板」(置頂;無 emoji——Unity 預設字型無 emoji 字模)
             float titleH = Mathf.Max(20f, Screen.height * 0.028f);
             var titleRect = new Rect(rect.x + 6, rect.y + 4, rect.width - 12, titleH);
-            GUI.Label(titleRect, "日誌面板", _logTitleStyle);
+            DrawLabelWithShadow(titleRect, "日誌面板", _logTitleStyle, 1.2f);
 
-            // 狀態行(標題下方,粗體)
-            var statusRect = new Rect(rect.x + 4, rect.y + 4 + titleH, rect.width - 8, rect.height - 8 - titleH);
+            // v2.7.8:狀態區(標題下方,固定不捲動;粗體 + 陰影確保 20% 透背景下可讀)
+            int statusFontSize = Mathf.Max(11, Mathf.RoundToInt(Screen.height * 0.018f));
+            var statusStyle = new GUIStyle(_style)
+            {
+                fontSize = statusFontSize,
+                wordWrap = true,
+                richText = true,
+            };
+            float statusContentW = rect.width - 12f;
             string status = "<b>" + _manifestStatus + "</b>\n" +
                             "已載入 " + _loadedChunks + " 塊 / 載入中 " + _loadingChunks + " 塊\n" +
-                            "<b>" + _camPosText + "</b>\n" +
-                            "────────────────\n";
-            string allText = status;
-            // 最近的訊息在底部
-            int start = Mathf.Max(0, _lines.Count - (maxLines - 4));
-            for (int i = start; i < _lines.Count; i++)
+                            "<b>" + _camPosText + "</b>";
+            float statusH = statusStyle.CalcHeight(new GUIContent(status), statusContentW);
+            var statusRect = new Rect(rect.x + 6f, titleRect.yMax + 2f, statusContentW, statusH);
+            DrawLabelWithShadow(statusRect, status, statusStyle, 1f);
+
+            // v2.7.8:可捲動日誌區(狀態區下方至面板底部)——取代舊版單一 GUI.Label(會溢出面板)
+            float logY = statusRect.yMax + 4f;
+            float logH = rect.yMax - logY - 4f;
+            if (logH < 20f) logH = 20f;
+            float logW = rect.width - 8f;
+            var logViewRect = new Rect(rect.x + 4f, logY, logW, logH);
+
+            // 逐行 CalcHeight 計算內容高度(正確處理 wordWrap 換行)
+            float contentW = logW - 18f;  // 預留垂直捲軸寬度
+            int n = _lines.Count;
+            float contentHeight = 0f;
+            float[] lineHeights = n > 0 ? new float[n] : null;
+            var logStyle = new GUIStyle(_style)
             {
-                // 標記錯誤為紅色、警告為黃色
+                richText = false,
+                wordWrap = true,
+                fontSize = Mathf.Max(11, Mathf.RoundToInt(Screen.height * 0.018f)),
+            };
+            for (int i = 0; i < n; i++)
+            {
+                lineHeights[i] = logStyle.CalcHeight(new GUIContent(_lines[i]), contentW);
+                contentHeight += lineHeights[i];
+            }
+            float viewH = logViewRect.height;
+            float maxScroll = Mathf.Max(0f, contentHeight - viewH);
+
+            // 自動追蹤底部:記住繪製前是否在底部,繪製後若未被使用者向上拖曳則吸附底部
+            float bottomTol = logStyle.fontSize * 2.8f;
+            float scrollBefore = _logScroll.y;
+            bool wasAtBottom = _lastMaxScroll <= 0f || scrollBefore >= _lastMaxScroll - bottomTol;
+
+            var contentRect = new Rect(0f, 0f, contentW, Mathf.Max(contentHeight, viewH));
+            _logScroll = GUI.BeginScrollView(logViewRect, _logScroll, contentRect);
+
+            // 繪製日誌行(最近的在底部);錯誤紅、警告黃、其餘白,皆加黑色陰影
+            float cursorY = 0f;
+            for (int i = 0; i < n; i++)
+            {
                 string l = _lines[i];
-                if (l.StartsWith("[E] ")) l = "<color=#ff6666>" + l + "</color>";
-                else if (l.StartsWith("[W] ")) l = "<color=#ffcc66>" + l + "</color>";
-                allText += l + "\n";
+                Color c;
+                if (l.StartsWith("[E] ")) c = new Color(1f, 0.5f, 0.5f, 1f);
+                else if (l.StartsWith("[W] ")) c = new Color(1f, 0.82f, 0.45f, 1f);
+                else c = new Color(0.92f, 0.94f, 0.98f, 1f);
+                logStyle.normal.textColor = c;
+                var lineRect = new Rect(0f, cursorY, contentW, lineHeights[i]);
+                DrawLabelWithShadow(lineRect, l, logStyle, 1f);
+                cursorY += lineHeights[i];
             }
 
-            GUI.Label(statusRect, allText, _style);
+            GUI.EndScrollView();
+
+            // 使用者本幀是否向上拖曳(捲軸位置比繪製前明顯減少);否則吸附底部追蹤最新訊息
+            bool userScrolledUp = _logScroll.y < scrollBefore - 1f;
+            if (wasAtBottom && !userScrolledUp)
+                _logScroll.y = maxScroll;
+            _lastMaxScroll = maxScroll;
         }
     }
 }

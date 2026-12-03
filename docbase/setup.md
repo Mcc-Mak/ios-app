@@ -94,7 +94,7 @@ python3 -m http.server 8000
 發行經 `workflow_dispatch` 觸發（指定 `release_tag`，semver `v*`）：
 
 1. 先以本機 Windows + Tuanjie 匯出 Xcode 專案（`export_xcode_project.ps1 -ChunksSource <dir>`），打包上傳至 `xcode-export-*` Release。
-2. 於 GitHub Actions → `cicd.yml` → **Run workflow**，輸入 `release_tag`（如 `v2.7.7`）與 `xcode_export_tag`（如 `xcode-export-v2.7.7`）。
+2. 於 GitHub Actions → `cicd.yml` → **Run workflow**，輸入 `release_tag`（如 `v2.7.8`）與 `xcode_export_tag`（如 `xcode-export-v2.7.8`）。
 
 `build:ipa` 會下載預先匯出的 Xcode 專案、以 `XCODEBUILD_ONLY=1` 模式執行 `build_unity_ipa.sh` 進行未簽署封存，建立/更新目標 Release 並上傳 `.ipa` + `.dSYM.zip` + `manifest.json`。`deploy:docs`（原為 `needs: build` + `if: always()`）目前已停用（`if: false`——儲存庫私有），故不會重新產生 `apps.json` 或部署入口網站；IPA 直接由 GitHub Releases 下載。
 

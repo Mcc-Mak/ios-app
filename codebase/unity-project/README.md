@@ -1,7 +1,7 @@
 # Stage B/C:Tuanjie 分塊串流器與 iOS 建置
 
 此目錄為 Tuanjie 2022.3.61t15 專案根目錄。C# 腳本與套件清單已就位,並已於本機 Tuanjie
-匯出 Xcode 專案 + CI macOS `xcodebuild` 未簽署封存驗證通過。目前版本 `v2.7.7`。
+匯出 Xcode 專案 + CI macOS `xcodebuild` 未簽署封存驗證通過。目前版本 `v2.7.8`。
 
 ```mermaid
 flowchart TD
@@ -79,15 +79,15 @@ iOS 上 `Application.streamingAssetsPath` 指向封裝內唯讀目錄,`file://` 
 
 ## 已驗證項目
 
-以下 C# API 已於 v2.7.7 本機 Tuanjie 匯出 + CI `xcodebuild` 封存驗證通過:
+以下 C# API 已於 v2.7.8 本機 Tuanjie 匯出 + CI `xcodebuild` 封存驗證通過:
 
 1. **`GltfImport`** — `GltfImport` + `InstantiateMainSceneAsync` + `Dispose()` 流程正常。
 2. **`TimeBudgetPerFrameDeferAgent`** — 影格預算載入運作中。
 3. **`ImportSettings`** — 欄位名稱對照 6.0 API 無誤。
 4. **`JsonUtility` 與 manifest.json** — `long` 型別(totalBytes)反序列化正常。
-5. **`FpsWeapon.cs`** — 程序化視模 + 命中掃描(150m)+ 命中碰撞效果(spark+glow+light+碎屑)+ 動態準星(描邊)+ 命中標記動畫(描邊)+ 彈藥 HUD(高對比 + 行動 2.5× 縮放)+ 自動裝填 + 搖晃 sway + 後座力 kick + 槍聲 + 命中音 + `AudioListener` 確保皆於 v2.7.7 編譯通過。
-6. **`DebugOverlay.cs`** — 日誌面板(20% 不透明背景 + 標題「日誌面板」)+ 齒輪按鈕(行動 2.5× 縮放)於 v2.7.7 編譯通過。
-7. **`ChunkStreamBootstrapper.cs`** — 啟動 splash「港版 FPS」(粗體 + 描邊)3 秒後進入載入頁於 v2.7.7 編譯通過。
+5. **`FpsWeapon.cs`** — 程序化視模 + 命中掃描(150m)+ 命中碰撞效果(spark+glow+light+碎屑)+ 動態準星(描邊)+ 命中標記動畫(描邊)+ 彈藥 HUD(高對比 + 行動 2.5× 縮放)+ 自動裝填 + 搖晃 sway + 後座力 kick + 槍聲 + 命中音 + `AudioListener` 確保皆於 v2.7.8 編譯通過。
+6. **`DebugOverlay.cs`** — 日誌面板(20% 不透明背景 + 標題「日誌面板」;v2.7.8 可捲動日誌區 + 自動追蹤底部)+ 「日誌面板」文字切換按鈕(高對比深色面板 + 邊框 + 陰影;行動 2.5× 縮放)於 v2.7.8 編譯通過。
+7. **`ChunkStreamBootstrapper.cs`** — 啟動 splash「港版 FPS」(粗體 + 描邊)3 秒後進入載入頁於 v2.7.8 編譯通過。
 6. **IL2CPP + shader stripping** — `BuildIOS.cs` 的 `EnsureGltfFastShadersIncluded()` 已驗證防藍屏。
 
 如遇 API 升級(如 glTFast 7.0),對照 [glTFast API 文件](https://docs.unity3d.com/Packages/com.unity.cloud.gltfast@6.0/api/index.html)調整簽名。

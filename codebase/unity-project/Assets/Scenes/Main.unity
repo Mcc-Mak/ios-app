@@ -413,6 +413,7 @@ MonoBehaviour:
   maxLines: 25
   fontSizeRatio: 0.022
   show: 0
+  mobileGearScale: 2.5
 --- !u!114 &2101336117
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -433,6 +434,7 @@ MonoBehaviour:
   magazineSize: 30
   reloadTime: 1.5
   lowAmmoThreshold: 0.3
+  mobileHudScale: 2.5
   viewmodelPosition: {x: 0.18, y: -0.16, z: 0.35}
   viewmodelRotation: {x: 0, y: 0, z: 0}
   bobAmplitude: 0.008

@@ -9,6 +9,24 @@
 
 格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/)。
 
+## [v2.7.8] - 2026-12-03
+
+### 修正(日誌面板捲動 + 切換按鈕高對比文字)
+
+**背景**:使用者於 v2.7.7 IPA 實測回報兩個問題:(1) 日誌面板溢出且捲動不良——舊版將狀態 + 日誌全部塞入單一 `GUI.Label`,長行換行後溢出面板外,且完全無捲動功能;(2) 右上角切換按鈕為齒輪圖示(⚙),無文字標示、對比不足。
+
+#### 修正
+- **日誌面板捲動(`DebugOverlay.cs`)**:取代舊版單一 `GUI.Label`。標題「日誌面板」與狀態區(manifest/分塊計數/攝影機位置)固定於頂部;日誌行改以 `GUI.BeginScrollView`/`EndScrollView` 置於可捲動區域,內容經逐行 `CalcHeight` 計算(正確處理 `wordWrap` 換行),不再溢出面板。新增智慧自動追蹤底部:新訊息到達時若使用者原在底部則自動吸附底部(最新訊息可見);使用者向上捲動時暫停追蹤,方便閱讀歷史。日誌行加黑色陰影(`DrawLabelWithShadow`)確保 20% 透背景下可讀;錯誤紅、警告黃、其餘白。面板加淡藍灰邊框。
+- **切換按鈕高對比文字(`DebugOverlay.cs`)**:右上角切換按鈕由齒輪圖示(⚙)改為文字「日誌面板」按鈕。樣式與 `FpsWeapon` 彈藥 HUD 面板一致:深色不透明背景(0.82)+ 淡藍灰邊框 + 粗體白字 + 黑色陰影,確保任何背景下高對比可讀。行動平台(iOS IPA)維持 2.5× 縮放(`mobileGearScale`);Unity Editor 維持 1×。`TouchPlayerController` 觸控排除自動讀取新的(較寬)按鈕矩形。
+- **新增共用輔助方法(`DebugOverlay.cs`)**:`DrawBorder` + `DrawLabelWithShadow`(與 `FpsWeapon` 一致),供面板/按鈕/標題/日誌行共用。
+
+#### 變更(發行清理)
+- **移除** `v2.7.6` 與 `xcode-export-v2.7.6` releases + tags(使用者要求;v2.7.6 已被 v2.7.7 取代)。
+- **標記** `v2.6.7` 與 `v2.7.7` releases 為 MVP(標題附加「(MVP)」);未觸發 GitHub Actions(release/tag 操作不觸發 `cicd.yml`——僅 `push`/`pull_request`/`schedule`/`workflow_dispatch`,且 `build:ipa` 為 `workflow_dispatch` only)。
+- 同步更新所有使用者面向 Markdown(README、AGENTS、docbase/*、codebase/unity-project/README)至 v2.7.8 + 日誌面板捲動 + 文字切換按鈕。
+
+**結果**:v2.7.8 變更後日誌面板不再溢出、可捲動、自動追蹤最新訊息;切換按鈕為高對比「日誌面板」文字按鈕。第一人稱視角、`CharacterController` 在攝影機上、l19hybrid 100 分塊資料集、FPS 武器系統、啟動 splash 皆不變。
+
 ## [v2.7.7] - 2026-12-03
 
 ### 修正(HUD 對比 + 命中碰撞效果 + 行動 UI 縮放)+ 新增(啟動 splash)

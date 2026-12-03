@@ -74,7 +74,7 @@ flowchart LR
 | 設定 | `../codebase/unity-project/Assets/Scripts/ChunkStreamConfig.cs` | ScriptableObject 串流設定（載入半徑、預算、`addChunkColliders`、`groundFillEnabled=false` 等）。 |
 | 觸控玩家控制 | `../codebase/unity-project/Assets/Scripts/TouchPlayerController.cs` | 觸控：隱藏搖桿 pan/tilt + 右拖 look + pinch zoom + 雙擊右鍵跳躍；桌面 WASD/滑鼠/SPACE；左側射擊按鈕觸控排除。`CharacterController` 在攝影機上（攝影機 = 玩家）。 |
 | FPS 武器系統 | `../codebase/unity-project/Assets/Scripts/FpsWeapon.cs` | 第一人稱 FPS：程序化槍+手視模（Viewmodel 圖層 8）、命中掃描（150m raycast）、命中碰撞效果（物件池:spark 亮白核心 + glow 橙光暈 + PointLight + 4 片碎屑拋飛）、動態準星（描邊高對比,射擊/移動張開）+ 命中標記動畫（描邊）、彈藥 HUD（高對比深色面板 + 文字陰影 + 行動 2.5× 縮放）+ 自動裝填、視模搖晃 sway + 後座力 kick（視模視覺,不污染瞄準射線）、槍口閃光（PointLight+Quad）、彈道線（LineRenderer）、程序化槍聲 + 命中音 + `customGunshotClip` 欄位。現代化射擊按鈕位於左側移動搖桿上方（行動 2.5× 縮放）。v2.7.2 曾加第三人稱,v2.7.3 已還原第一人稱。 |
-| 螢幕診斷 | `../codebase/unity-project/Assets/Scripts/DebugOverlay.cs` | 螢幕日誌覆蓋層（v2.7.7:20% 不透明背景 + 標題「日誌面板」）+ 齒輪按鈕切換顯示（v2.7.7 行動 2.5× 縮放）+ L 鍵羅盤方位 + M 鍵北朝上小地圖。 |
+| 螢幕診斷 | `../codebase/unity-project/Assets/Scripts/DebugOverlay.cs` | 螢幕日誌覆蓋層（v2.7.7:20% 不透明背景 + 標題「日誌面板」;v2.7.8:可捲動日誌區 + 自動追蹤底部）+ 「日誌面板」文字切換按鈕（高對比深色面板 + 邊框 + 陰影;v2.7.7 行動 2.5× 縮放）+ L 鍵羅盤方位 + M 鍵北朝上小地圖。 |
 | 分塊資料 | `../codebase/unity-project/Assets/StreamingAssets/Chunks/` | `manifest.json` + `.glb` 分塊（建置產物，由 Stage A 產生，gitignored；Xcode 匯出時經 `export_xcode_project.ps1 -ChunksSource` 注入）。現況:l19hybrid 100 塊。 |
 
 > **iOS shader stripping：** `BuildIOS.cs` 的 `EnsureGltfFastShadersIncluded()` 將 glTFast + `Standard` + `Unlit/Color` shaders 加入 GraphicsSettings Always Included Shaders（經 `GraphicsSettings.asset` 的 SerializedObject）。`link.xml` 保留 C# 組件但**不**保留 shader 資產，故需顯式納入,否則會出現藍屏錯誤或 `FpsWeapon` 材質失效(`Unlit/Color` 供視模/槍口閃光/彈道線/命中火花使用)。
