@@ -748,7 +748,7 @@ namespace HKGrid.Streaming
             GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
             GUI.color = Color.white;
 
-            float titleSize = Mathf.Max(44, Screen.height / 12);
+            int titleSize = Mathf.Max(44, Screen.height / 12);
 
             // 標題樣式——粗體大字
             var titleStyle = new GUIStyle(GUI.skin.label)
